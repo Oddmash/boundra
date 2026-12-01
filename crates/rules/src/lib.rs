@@ -572,7 +572,7 @@ fn is_workspace_app_path(path: &str, context: &BoundaryContext) -> bool {
     is_within_path(path, &context.apps_path)
 }
 
-fn is_public_api_path(domain: &str, target_path: &str, context: &BoundaryContext) -> bool {
+pub fn is_public_api_path(domain: &str, target_path: &str, context: &BoundaryContext) -> bool {
     let normalized_path = normalize_path(target_path);
     let normalized = strip_ts_like_extension(&normalized_path);
 

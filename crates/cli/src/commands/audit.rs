@@ -1,3 +1,5 @@
+#[path = "dependency-plan.rs"]
+mod dependency_plan;
 #[path = "file-graph.rs"]
 mod file_graph;
 #[path = "audit-html.rs"]
@@ -13,13 +15,14 @@ use boundra_parser::{collect_imports_with_report, ImportScanReport, ScanOptions}
 use boundra_rules::{resolve_import_path_with_context, BoundaryContext};
 use serde::{Deserialize, Serialize};
 
-use crate::output::{print_error, print_error_json, CliDiagnostic};
+use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AuditOptions {
     pub(crate) root: PathBuf,
     pub(crate) format: AuditFormat,
     pub(crate) file_cycles: bool,
+    pub(crate) dependency_plan: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,7 +192,17 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
     }
 }
 
+struct LoadedAudit {
+    report: AuditReport,
+    context: BoundaryContext,
+    denied: BTreeMap<String, Vec<String>>,
+}
+
 fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliDiagnostic)> {
+    load_audit(root, file_cycles).map(|audit| audit.report)
+}
+
+fn load_audit(root: &Path, file_cycles: bool) -> Result<LoadedAudit, (i32, CliDiagnostic)> {
     let project = load_project_model(root).map_err(|err| {
         (
             2,
@@ -233,17 +246,31 @@ fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliD
             root,
         ));
     }
-    Ok(report)
+    Ok(LoadedAudit {
+        report,
+        context,
+        denied: project.config.check_boundaries.deny_domain_dependencies,
+    })
 }
 
 pub(crate) fn run(options: &AuditOptions) -> i32 {
-    let report = match load_report(&options.root, options.file_cycles) {
-        Ok(report) => report,
+    let audit = match load_audit(&options.root, options.file_cycles) {
+        Ok(audit) => audit,
         Err((code, diagnostic)) => {
             report_error(options, &diagnostic);
             return code;
         }
     };
+    if options.dependency_plan {
+        let format = if options.format == AuditFormat::Json {
+            OutputFormat::Json
+        } else {
+            OutputFormat::Text
+        };
+        dependency_plan::render(&audit.report, &audit.context, &audit.denied, format);
+        return 0;
+    }
+    let report = audit.report;
     match options.format {
         AuditFormat::Html => println!("{}", html::render(&report)),
         AuditFormat::Json => println!(
