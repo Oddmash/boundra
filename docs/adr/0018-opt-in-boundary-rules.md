@@ -17,3 +17,5 @@ These rules report ordinary error-level boundary violations and do not disable o
 ## Consequences
 
 Existing behavior and output schemas remain unchanged unless rules are enabled. Rule severity profiles, scoped exceptions, structural checks of files without imports and transitive analysis are separate follow-up work. Lexical resolution is not a proof of runtime isolation.
+
+The Rust core and rules crates are marked `publish = false` and are internal implementation crates. New enum variants and config struct fields affect internal Rust source matches and literals; the supported CLI and TypeScript configuration contracts remain additive.

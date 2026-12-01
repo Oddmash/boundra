@@ -16,14 +16,17 @@ Boundra 성능 주장은 소규모 예제의 비공식 관찰이 아닌 재현 �
 cargo build --release -p boundra-cli
 pnpm benchmark:boundaries
 pnpm benchmark:boundaries:large
+node scripts/benchmark-boundaries.mjs --files 50000 --domains 100 --iterations 5
+node scripts/benchmark-boundaries.mjs --files 100000 --domains 100 --iterations 5
 ```
 
-벤치마크는 TypeScript 소스 파일 1,000개 또는 10,000개로 구성된 임시 앱을 생성합니다. 모든 파일이 선언된 도메인의 공개 API를 import하므로 위반사항을 발생시키지 않고 프로젝트 로드, import 스캔, 별칭 해석 및 경계 평가를 측정합니다.
+기본 단일 도메인 워크로드는 기존 앱 기반 검사를 유지합니다. `--domains`를 2 이상으로 설정하면 선언된 도메인 간 의존성을 가진 앱 및 shared 계층에 모듈을 분배합니다. `--files`는 생성 모듈 수이며 도메인별 공개 파일 하나가 추가됩니다. 검사 범위 불일치, 비정상 종료, 진단 발생은 실패 처리합니다. 모듈 생성 시간은 측정에서 제외합니다.
 
 보고되는 값:
 
 - 최초 실행 경과 시간(`cold_ms`)
-- 후속 실행 경과 시간 중앙값(`warm_median_ms`)
+- 후속 실행 경과 시간 중앙값(`warm_median_ms`, 표본 수가 짝수인 경우 가운데 두 값의 평균)
+- 개별 측정값(`samples_ms`), 도메인 수와 실제 스캔 파일 수
 - `/usr/bin/time`에서 제공하는 경우 관찰된 최대 상주 메모리 크기(`max_rss_mb`)
 - 운영체제, 아키텍처, Node 버전, 파일 수 및 반복 횟수
 
@@ -45,3 +48,5 @@ CI는 의도적으로 넓게 설정된 상한을 적용하여 1,000개 파일의
 | 10,000 | 163.32 ms | 164.20 ms | 샌드박스에서 측정 불가 |
 
 각 릴리스 후보에서 벤치마크를 다시 실행하고 실질적으로 달라진 결과를 해당 릴리스 노트에 기록하세요. 하드웨어가 서로 다른 결과를 동등한 조건의 결과처럼 비교하지 마세요. Linux CI는 `/usr/bin/time`을 통해 최대 RSS를 보고합니다.
+
+리소스 사용량을 읽을 수 없는 환경에서는 `--no-rss`로 `/usr/bin/time`을 호출하지 않고 경과 시간만 측정할 수 있습니다. RSS는 null로 표시되며 메모리 회귀 비교에 사용하지 마세요.

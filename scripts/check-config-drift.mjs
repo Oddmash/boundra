@@ -74,6 +74,7 @@ function rustFields(structName) {
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
+    if (structName === "RawCheckBoundariesConfig" && line === '#[serde(default, deserialize_with = "deserialize_additional_rules")]') continue;
 
     const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*Option<(.+)>,$/);
     if (!match) {
@@ -218,3 +219,4 @@ if (differences.length > 0) {
 } else {
   console.log(`config drift: OK (${rustShape.size} fields)`);
 }
+

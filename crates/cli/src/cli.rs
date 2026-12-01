@@ -41,6 +41,7 @@ pub fn run(args: &[String]) -> i32 {
 
     match command {
         Command::AddDependency(options) => commands::add_dependency::run(&options),
+        Command::Audit(options) => commands::audit::run(&options),
         Command::Baseline(options) => commands::baseline::run(&options),
         Command::Changed(options) => commands::changed::run(&options),
         Command::Completions(shell) => commands::completions::run(shell),
@@ -77,6 +78,7 @@ fn requests_format(args: &[String], format: &str) -> bool {
 pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>]",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
+    "audit [--root <path>] [--format text|json]",
     "baseline create|check [--root <path>] [--baseline <path>] [--format text|json]",
     "check-boundaries [--root <path>] [--format text|json|github|sarif] [--min-domains <n>]",
     "doctor [--root <path>] [--format text|json]",

@@ -1074,7 +1074,21 @@ struct RawCheckBoundariesConfig {
     capabilities: Option<RawCapabilityConfig>,
     policy: Option<RawBoundaryPolicyConfig>,
     deny_domain_dependencies: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(default, deserialize_with = "deserialize_additional_rules")]
     additional_rules: Option<Vec<String>>,
+}
+
+fn deserialize_additional_rules<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<String>::deserialize(deserializer)
+        .map(Some)
+        .map_err(|err| {
+            serde::de::Error::custom(format!(
+                "checkBoundaries.additionalRules must be an array of strings: {err}"
+            ))
+        })
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -1,0 +1,114 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde_json::Value;
+
+struct Workspace(PathBuf);
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn audit_reports_dependency_drift_without_changing_workspace() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace =
+        Workspace(std::env::temp_dir().join(format!("boundra-audit-{}-{id}", std::process::id())));
+    let root = &workspace.0;
+    fs::create_dir_all(root).unwrap();
+
+    for (name, path, declared) in [
+        (
+            "billing",
+            "domains/commerce/billing",
+            vec!["order", "shipping"],
+        ),
+        ("order", "domains/order", vec![]),
+        ("shipping", "domains/shipping", vec![]),
+    ] {
+        let dir = root.join(path);
+        fs::create_dir_all(dir.join("shared")).unwrap();
+        fs::write(dir.join("shared/public.ts"), "export {};\n").unwrap();
+        fs::write(dir.join("domain.json"), serde_json::json!({
+            "name": name, "publicApi": {"client": [], "server": [], "shared": ["./shared/public.ts"]},
+            "dependsOn": declared,
+        }).to_string()).unwrap();
+    }
+    let file = root.join("domains/commerce/billing/shared/public.ts");
+    let source = "import '@domains/order/shared/public';\n";
+    fs::write(&file, source).unwrap();
+    fs::write(
+        root.join("domains/order/shared/public.ts"),
+        "import '../..//shipping/shared/public';\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"paths":{"@domains/*":["./domains/*"]}}}"#,
+    )
+    .unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    let output = run(&["audit", "--format", "json"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["meta"]["scanned_file_count"], 3);
+    assert_eq!(report["meta"]["analyzed_domain_count"], 3);
+    assert_eq!(
+        report["edges"][0]["classification"],
+        "declared_and_observed"
+    );
+    assert_eq!(
+        report["edges"][0]["evidence"][0]["file"],
+        "domains/commerce/billing/shared/public.ts"
+    );
+    assert_eq!(report["edges"][1]["classification"], "declared_only");
+    assert_eq!(report["edges"][2]["classification"], "observed_only");
+    assert_eq!(run(&["audit", "--format=json"]).stdout, output.stdout);
+    assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("observed_only"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    assert_eq!(
+        run(&["check-boundaries", "--format", "json"]).status.code(),
+        Some(1)
+    );
+    let invalid = run(&["audit", "--format", "json", "--invalid"]);
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(serde_json::from_slice::<Value>(&invalid.stdout).is_ok());
+    assert!(
+        String::from_utf8_lossy(&run(&["audit", "--help"]).stdout).contains("--format text|json")
+    );
+    assert!(String::from_utf8_lossy(&run(&["completions", "bash"]).stdout).contains("audit"));
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"ignore":["domains/shipping/**"]}}"#,
+    )
+    .unwrap();
+    let report: Value = serde_json::from_slice(&run(&["audit", "--format=json"]).stdout).unwrap();
+    assert_eq!(report["domains"][2]["scanned_file_count"], 0);
+    assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("shipping: 0 scanned files"));
+    fs::write(root.join("broken.ts"), [0xff]).unwrap();
+    let scan_error = run(&["audit", "--format=json"]);
+    assert_eq!(scan_error.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&scan_error.stdout).contains("PROJECT-002"));
+    fs::write(root.join("boundra.config.json"), "{").unwrap();
+    let load_error = run(&["audit", "--format=json"]);
+    assert_eq!(load_error.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&load_error.stdout).contains("PROJECT-001"));
+}

@@ -79,7 +79,39 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
         let result = run(&["explain", code, "--format", "json"]);
         assert_eq!(result.status.code(), Some(0));
     }
-    for rules in [r#"["BR-008","BR-008"]"#, r#"["BR-099"]"#, r#"["BR-001"]"#] {
+    write(
+        "boundra.config.json",
+        r#"{"paths":{"apps":".","packages":"libraries"},"checkBoundaries":{"additionalRules":["BR-008","BR-009","BR-010"]}}"#,
+    );
+    let overlap = run(&["check-boundaries", "--format", "json"]);
+    assert_eq!(overlap.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_slice(&overlap.stdout).unwrap();
+    let mut overlap_codes = report["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["rule"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    overlap_codes.sort_unstable();
+    assert_eq!(overlap_codes, ["BR-005", "BR-008", "BR-009", "BR-010"]);
+    write(
+        "boundra.config.json",
+        r#"{"paths":{"apps":"products","packages":"libraries"},"checkBoundaries":{"additionalRules":[]}}"#,
+    );
+    assert_eq!(run(&["check-boundaries"]).status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&run(&["explain", "BR-008"]).stdout).contains("Opt-in"));
+    assert_eq!(
+        run(&["explain", "BR-099", "--format", "json"])
+            .status
+            .code(),
+        Some(2)
+    );
+    for rules in [
+        r#"["BR-008","BR-008"]"#,
+        r#"["BR-099"]"#,
+        r#"["BR-001"]"#,
+        "null",
+    ] {
         write(
             "boundra.config.json",
             &format!(r#"{{"checkBoundaries":{{"additionalRules":{rules}}}}}"#),

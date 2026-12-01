@@ -278,3 +278,22 @@ manifest and alias changes are evaluated without caching. Stop with Ctrl+C.
 JSON emits one compact event per line: `event`, `exit_code`, `report` (the
 ordinary check output) and `meta.command`. `--once` returns the check exit code;
 continuous watch keeps running through violations and configuration errors.
+
+## Observed dependency audit
+
+`boundra audit [--root <path>] [--format text|json]` reports cross-domain import
+relationships alongside manifest declarations. It scans the same included files
+and uses the same lexical alias/path resolution as the boundary checker. Each
+edge is classified as `declared_and_observed`, `declared_only` or `observed_only`.
+Observed edges include workspace-relative source file, line, import specifier
+and normalized target path. The report includes total scanned files and per-domain
+source coverage. A declared-only edge is not proof that a dependency is unused;
+ignored files, unsupported aliases/import syntax and non-source dependencies may
+not appear in the scan. Resolved target paths are lexical evidence, not proof of
+file existence, build/runtime resolution or authorization. Same-domain imports
+and external or unclassified targets are excluded from the edge set.
+
+Output is deterministic and read-only. Exit 0 indicates a completed report, even
+with dependency drift; exit 2 indicates invalid configuration or options, and
+exit 3 indicates a failed scan. Use `check-boundaries` separately for enforcement.
+Existing `graph-domains` and `impact` remain declared-only and unchanged.
