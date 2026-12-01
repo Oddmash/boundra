@@ -33,6 +33,6 @@ jobs:
           BOUNDRA_LSP_FIXTURE="$RUNNER_TEMP/lsp-preview-fixture" \
           nvim --headless -u NONE -c "luafile editors/lsp/neovim-test.lua"
       - name: Install VS Code test and language client dependencies
-        run: npm install --prefix "$RUNNER_TEMP/lsp-vscode-tools" --ignore-scripts --no-audit --no-fund @vscode/test-electron@2.5.2 vscode-languageclient@9.0.1
+        run: npm ci --prefix editors/lsp/vscode-tools --ignore-scripts --no-audit --no-fund
       - name: Verify VS Code development host document lifecycle over LSP
-        run: NODE_PATH="$RUNNER_TEMP/lsp-vscode-tools/node_modules" xvfb-run -a node editors/lsp/run-vscode-test.cjs
+        run: NODE_PATH="$PWD/editors/lsp/vscode-tools/node_modules" xvfb-run -a node editors/lsp/run-vscode-test.cjs
