@@ -106,6 +106,13 @@ export function createBoundraErrorView(
       root = document.createElement("dialog");
       root.id = overlayId;
       root.setAttribute("aria-labelledby", `${overlayId}_title`);
+      const content = document.createElement("div");
+      content.className = "b-content";
+      const status = document.createElement("p");
+      status.className = "b-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      root.append(content, status);
       root.addEventListener("cancel", (event) => {
         event.preventDefault();
         dismiss();
@@ -141,23 +148,17 @@ export function createBoundraErrorView(
       },
       onDismiss: dismiss,
       onCopy(button) {
+        const dialog = button.closest<HTMLDialogElement>("dialog")!;
+        const scope = dialog.dataset.activeDiagnostic ?? "";
         void copyText(formatOverlaySummary(activeSource, entries[activeSource]))
-          .then(() => setActionStatus(button, "Copied", "Copy report"))
-          .catch(() => setActionStatus(button, "Copy unavailable", "Copy report"));
+          .then(() => setActionStatus(dialog, scope, "[data-copy]", "Copied", "Copy report"))
+          .catch(() => setActionStatus(dialog, scope, "[data-copy]", "Copy unavailable", "Copy report"));
       },
       onOpenInEditor: options.openInEditor,
     });
     if (opening) {
-      const html = document.documentElement;
-      const body = document.body;
-      const htmlOverflow = html.style.overflow;
-      const bodyOverflow = body.style.overflow;
-      html.style.overflow = "hidden";
-      body.style.overflow = "hidden";
-      restoreScroll = () => {
-        html.style.overflow = htmlOverflow;
-        body.style.overflow = bodyOverflow;
-      };
+      const restore = [document.documentElement, document.body].map(lockOverflow);
+      restoreScroll = () => restore.forEach((unlock) => unlock());
       try {
         root.showModal();
       } catch (error) {
@@ -176,9 +177,7 @@ export function createBoundraErrorView(
       activeSource = source;
       activeIndex = 0;
     } else if (source === activeSource && selected) {
-      const index = next.findIndex((entry) => entry.code === selected.code
-        && entry.title === selected.title
-        && JSON.stringify(entry.metadata) === JSON.stringify(selected.metadata));
+      const index = next.findIndex((entry) => entryKey(entry) === entryKey(selected));
       if (index >= 0) activeIndex = index;
     }
     render();
@@ -286,6 +285,26 @@ function formatOverlaySummary(
   return [heading, ...details].join("\n\n");
 }
 
+function entryKey(entry: OverlayEntry): string {
+  return JSON.stringify([entry.code, entry.title, entry.metadata]);
+}
+
+function lockOverflow(element: HTMLElement): () => void {
+  const properties = ["overflow-x", "overflow-y"] as const;
+  const original = properties.map((property) => ({
+    property,
+    value: element.style.getPropertyValue(property),
+    priority: element.style.getPropertyPriority(property),
+  }));
+  for (const property of properties) element.style.setProperty(property, "hidden", "important");
+  return () => {
+    for (const { property, value, priority } of original) {
+      if (value) element.style.setProperty(property, value, priority);
+      else element.style.removeProperty(property);
+    }
+  };
+}
+
 function renderOverlay(options: {
   root: HTMLDialogElement;
   entries: Record<OverlaySource, OverlayEntry[]>;
@@ -302,16 +321,23 @@ function renderOverlay(options: {
     ? document.activeElement as HTMLElement : undefined;
   const focusSelector = focused?.hasAttribute("data-source")
     ? `[data-source="${focused.dataset.source}"]`
-    : focused?.hasAttribute("data-index") ? `[data-index="${options.activeIndex}"]`
+    : focused?.hasAttribute("data-index") ? undefined
     : focused?.hasAttribute("data-editor") ? "[data-editor]"
     : focused?.hasAttribute("data-copy") ? "[data-copy]"
     : focused?.hasAttribute("data-dismiss") ? "[data-dismiss]" : undefined;
+  const focusedEntry = focused?.dataset.entryKey;
+  const previousSource = root.dataset.activeSource;
   const previousScroll = root.querySelector(".b-list")?.scrollTop ?? 0;
   const previousRootScroll = root.scrollTop;
   const activeEntries = options.entries[options.activeSource];
   const selected = activeEntries[options.activeIndex]!;
+  const scope = JSON.stringify([options.activeSource, entryKey(selected)]);
+  const status = root.querySelector<HTMLElement>(".b-status")!;
+  if (root.dataset.activeDiagnostic !== scope) status.textContent = "";
+  root.dataset.activeDiagnostic = scope;
+  root.dataset.activeSource = options.activeSource;
   const { color, opacity, size, space, type } = overlayTokens;
-  root.innerHTML = `
+  root.querySelector<HTMLElement>(".b-content")!.innerHTML = `
     <style>
       #${overlayId}{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;box-sizing:border-box;z-index:${size.layer};padding:${size.framePaddingBlock} ${size.framePaddingInline};background:${color.backdrop};color:${color.text};font-family:${type.mono};overflow:auto}
       #${overlayId} *{box-sizing:border-box}#${overlayId} button{font:inherit}#${overlayId} .b-shell{width:min(${size.shellWidth},100%);min-height:${size.shellHeight};margin:auto;border:${size.border} solid ${color.shellBorder};border-radius:${size.shellRadius};background:${color.shell};box-shadow:${size.shellElevation} ${color.shadow};overflow:hidden}
@@ -324,7 +350,7 @@ function renderOverlay(options: {
       #${overlayId}::backdrop{background:transparent}
       #${overlayId} .b-action,#${overlayId} .b-tab,#${overlayId} .b-editor{min-height:36px}
       #${overlayId} .b-action,#${overlayId} .b-tab,#${overlayId} .b-item{transition:background-color 140ms ease,border-color 140ms ease}
-      #${overlayId} .b-status{min-height:1.5em;margin:0;color:${color.metadataText};font-size:${type.label}}
+      #${overlayId} .b-status{position:fixed;bottom:16px;right:16px;max-width:calc(100% - 32px);margin:0;padding:12px 16px;border:1px solid ${color.shellBorder};border-radius:${size.metadataRadius};background:${color.shell};color:${color.metadataText};font-size:${type.label};pointer-events:none}#${overlayId} .b-status:empty{padding:0;border:0;clip-path:inset(50%)}
       #${overlayId}[open]{animation:boundra-error-enter 160ms ease-out}
       @keyframes boundra-error-enter{from{opacity:0}to{opacity:1}}
       @media(max-width:${size.mobileBreakpoint}){#${overlayId}{padding:0}#${overlayId} .b-shell{min-height:100%;border:0;border-radius:0}#${overlayId} .b-head{align-items:flex-start}#${overlayId} .b-layout{display:block}#${overlayId} .b-list{display:block;max-height:220px;min-height:0;border-right:0;border-bottom:${size.border} solid ${color.separator};overflow:auto}#${overlayId} .b-item{min-width:0;margin:0 0 ${space.px8}}#${overlayId} .b-detail{padding:${space.px24} ${space.px20}}#${overlayId} dl{grid-template-columns:1fr;gap:${space.px4}}#${overlayId} dd{margin-bottom:${space.px8}}}
@@ -335,7 +361,7 @@ function renderOverlay(options: {
       <nav class="b-tabs" aria-label="Diagnostic sources">${renderSourceTab("runtime", options)}${renderSourceTab("boundary", options)}</nav>
       <div class="b-layout">
         <ol class="b-list" aria-label="${escapeHtml(options.activeSource)} diagnostics">${activeEntries.map((entry, index) => renderEntryButton(entry, index, index === options.activeIndex)).join("")}</ol>
-        <section class="b-detail"><p class="b-kicker">${escapeHtml(selected.code)} · ${options.activeIndex + 1} of ${activeEntries.length}</p><h1 id="${overlayId}_title">${escapeHtml(selected.title)}</h1><dl>${selected.metadata.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl><pre class="b-message">${escapeHtml(selected.message)}</pre><p class="b-fix"><strong>How to fix</strong><br>${escapeHtml(selected.suggestion)}</p>${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}<p class="b-status" role="status" aria-live="polite"></p></section>
+        <section class="b-detail"><p class="b-kicker">${escapeHtml(selected.code)} · ${options.activeIndex + 1} of ${activeEntries.length}</p><h1 id="${overlayId}_title">${escapeHtml(selected.title)}</h1><dl>${selected.metadata.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl><pre class="b-message">${escapeHtml(selected.message)}</pre><p class="b-fix"><strong>How to fix</strong><br>${escapeHtml(selected.suggestion)}</p>${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}</section>
       </div>
     </section>`;
 
@@ -359,17 +385,20 @@ function renderOverlay(options: {
     ?.addEventListener("click", (event) => {
       const location = (event.currentTarget as HTMLButtonElement).dataset.editor;
       if (location && options.onOpenInEditor) {
-        const button = event.currentTarget as HTMLButtonElement;
         const openInEditor = options.onOpenInEditor;
         void Promise.resolve().then(() => openInEditor(location))
-          .then(() => setActionStatus(button, "Editor opened", "Open in editor ↗"))
-          .catch(() => setActionStatus(button, "Editor unavailable", "Open in editor ↗"));
+          .then(() => setActionStatus(root, scope, "[data-editor]", "Editor opened", "Open in editor ↗"))
+          .catch(() => setActionStatus(root, scope, "[data-editor]", "Editor unavailable", "Open in editor ↗"));
       }
     });
   const list = root.querySelector<HTMLElement>(".b-list");
   if (list) list.scrollTop = previousScroll;
   root.scrollTop = previousRootScroll;
-  const nextFocus = focusSelector ? root.querySelector<HTMLButtonElement>(focusSelector) : undefined;
+  const nextFocus = focusSelector ? root.querySelector<HTMLButtonElement>(focusSelector)
+    : focusedEntry && previousSource === options.activeSource
+      ? [...root.querySelectorAll<HTMLButtonElement>("[data-index]")].find((button) => button.dataset.entryKey === focusedEntry)
+        ?? root.querySelector<HTMLButtonElement>(`[data-index="${options.activeIndex}"]`)
+      : undefined;
   if (focused) {
     (nextFocus && !nextFocus.disabled ? nextFocus : root.querySelector<HTMLButtonElement>("[data-dismiss]"))
       ?.focus({ preventScroll: true });
@@ -410,7 +439,7 @@ function renderEntryButton(
   index: number,
   selected: boolean,
 ) {
-  return `<li><button class="b-item" data-index="${index}" type="button" aria-current="${selected}"><span class="b-code">${escapeHtml(entry.code)}</span><span class="b-item-title">${escapeHtml(entry.title)}</span></button></li>`;
+  return `<li><button class="b-item" data-index="${index}" data-entry-key="${escapeHtml(entryKey(entry))}" type="button" aria-current="${selected}"><span class="b-code">${escapeHtml(entry.code)}</span><span class="b-item-title">${escapeHtml(entry.title)}</span></button></li>`;
 }
 
 async function copyText(value: string) {
@@ -420,12 +449,20 @@ async function copyText(value: string) {
   await navigator.clipboard.writeText(value);
 }
 
-function setActionStatus(button: HTMLButtonElement, status: string, label: string) {
-  if (!button.isConnected) return;
-  button.closest("dialog")?.querySelector(".b-status")?.replaceChildren(status);
+function setActionStatus(
+  root: HTMLDialogElement,
+  scope: string,
+  selector: string,
+  status: string,
+  label: string,
+) {
+  if (!root.isConnected || root.dataset.activeDiagnostic !== scope) return;
+  root.querySelector(".b-status")?.replaceChildren(status);
+  const button = root.querySelector<HTMLButtonElement>(selector);
+  if (!button) return;
   button.textContent = status;
   window.setTimeout(() => {
-    if (button.isConnected) button.textContent = label;
+    if (button.isConnected && button.textContent === status) button.textContent = label;
   }, 1600);
 }
 

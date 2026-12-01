@@ -13,6 +13,7 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setContent('<button id="trigger">Application action</button><div style="height:2000px"></div>');
   await page.locator("#trigger").focus();
+  await page.evaluate(() => document.body.style.setProperty("overflow-x", "clip", "important"));
   await page.addScriptTag({ type: "module", content: renderer + `
     const runtime = { name: "BoundraRuntimeError", code: "RUNTIME-001", contract: "create-order",
       phase: "input", message: "Rejected", suggestion: "Fix input",
@@ -21,10 +22,11 @@ test("development error view preserves keyboard focus, diagnostics and restorati
     const boundary = { source: "boundary", diagnostics: [{rule: "BR-001",
       file: "domains/orders/client/" + "very-long-file-name".repeat(5) + ".ts",
       line: 4, import: "../server/store", message: "Invalid boundary", suggestion: "Use shared contract"}] };
-    window.view = createBoundraErrorView({ openInEditor() { throw new Error("unavailable"); } });
+    window.view = createBoundraErrorView({ openInEditor() { return new Promise((_, reject) => { window.rejectEditor = reject; }); } });
     window.view.reportRuntime(runtime);
     window.view.reportBoundary(boundary);
     window.refreshRuntime = () => window.view.reportRuntime(runtime);
+    window.refreshBoundary = () => window.view.reportBoundary(boundary);
   ` });
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -36,12 +38,17 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await page.setViewportSize({ width: 1280, height: 800 });
   await testInfo.attach("desktop-error-view", { body: await page.screenshot(), contentType: "image/png" });
   await page.getByRole("button", { name: "Open in editor" }).click();
+  await page.evaluate(() => { window.refreshBoundary(); window.rejectEditor(new Error("unavailable")); });
   await expect(dialog.getByRole("status")).toHaveText("Editor unavailable");
   await page.getByRole("button", { name: "Runtime · 2" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Boundaries · 1" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("button", { name: "Runtime · 2" })).toBeFocused();
+  await dialog.getByRole("button", { name: /order.quantity/ }).focus();
+  await page.evaluate(() => window.refreshRuntime());
+  await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
+  await expect(dialog.getByRole("heading", { name: "order.id" })).toBeVisible();
   await dialog.getByRole("button", { name: /order.id/ }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(dialog.getByRole("heading", { name: "order.quantity" })).toBeVisible();
@@ -60,7 +67,10 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#trigger")).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.overflow)).toBe("");
+  const originalOverflow = () => page.evaluate(() => [document.body.style.getPropertyValue("overflow-x"), document.body.style.getPropertyPriority("overflow-x"), document.body.style.getPropertyValue("overflow-y")]);
+  await expect.poll(originalOverflow).toEqual(["clip", "important", ""]);
   await page.evaluate(() => { window.refreshRuntime(); window.view.dispose(); });
+  await expect.poll(originalOverflow).toEqual(["clip", "important", ""]);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#trigger")).toBeFocused();
 });
