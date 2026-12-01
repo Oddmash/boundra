@@ -102,3 +102,11 @@ suggestion: move contract/type to shared or call via public API.
 - Import：`domains/billing/server/public.ts`
 - Manifest：`order.dependsOn` 不包含 `billing`
 - 结果：BR-006
+
+### 可选附加规则
+
+- BR-008：禁止域引用应用层，域和包根目录优先。
+- BR-009：禁止域实现层引用域测试层。
+- BR-010：工作区包仅可引用域声明的公开 API。
+
+通过 `checkBoundaries.additionalRules` 单独启用。默认空数组，保留 BR-001 至 BR-007。

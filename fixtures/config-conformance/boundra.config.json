@@ -17,6 +17,7 @@
     }
   },
   "checkBoundaries": {
+    "additionalRules": ["BR-008", "BR-009", "BR-010"],
     "includeExtensions": ["ts", "tsx", "svelte"],
     "ignore": ["**/generated/**", "**/.cache/**"],
     "capabilities": {

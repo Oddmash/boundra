@@ -102,3 +102,11 @@ suggestion: move contract/type to shared or call via public API.
 - import：`domains/billing/server/public.ts`
 - マニフェスト：`order.dependsOn` に `billing` が含まれていない
 - 結果：BR-006
+
+### 追加のオプトイン規則
+
+- BR-008: ドメインからアプリ層への参照を禁止します。ドメイン・パッケージルートを優先します。
+- BR-009: ドメイン実装層からドメインのテスト層への参照を禁止します。
+- BR-010: ワークスペースパッケージは宣言されたドメイン公開 API のみを参照できます。
+
+`checkBoundaries.additionalRules` で個別に有効化します。既定値は空の配列で BR-001〜007 は維持されます。

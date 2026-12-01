@@ -247,3 +247,5 @@ Boundra のプロジェクトモデルに影響するのは `compilerOptions.pat
 さらに `pnpm check-config-drift` は Rust の `Raw*Config` フィールドツリーと TypeScript の `BoundraConfig` インターフェースツリーを比較します。このチェックでは対応フィールドのパスと正規化された末端の型（`string`、`string[]`、`record<string, string[]>`）を比較します。いずれかの側が対応フィールドを追加、削除、改名したりその形状を変更したりしてもう一方を更新しない場合、CI は失敗します。
 
 このチェックは公開の作成用 API が CLI の未実装機能をサポートすると誤って表明する事態を防ぎ、ネイティブ CLI が TypeScript 利用者が `boundra/config` で作成できない設定を追加する事態も防ぎます。
+
+`additionalRules` は `BR-008`、`BR-009`、`BR-010` を指定する任意の配列です。既定値は空で、不明または重複した ID は拒否します。既存の規則は変更されません。
