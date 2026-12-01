@@ -172,7 +172,7 @@ fn audit_file_cycles_is_optional_and_reports_source_evidence() {
 }
 
 #[test]
-fn audit_file_cycles_does_not_redirect_an_excluded_target_to_an_index() {
+fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
     let id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -219,5 +219,13 @@ fn audit_file_cycles_does_not_redirect_an_excluded_target_to_an_index() {
     assert_eq!(
         report["file_cycles"]["groups"][0]["files"],
         serde_json::json!(["src/a.ts", "src/b/index.ts"])
+    );
+
+    fs::write(root.join("src/b/index.ts"), "import '../../../src/a';\n").unwrap();
+    let report = audit();
+    assert_eq!(report["file_cycles"]["groups"], serde_json::json!([]));
+    assert_eq!(
+        report["file_cycles"]["unresolved_or_external_import_count"],
+        1
     );
 }

@@ -78,6 +78,25 @@ fn resolve_scanned(
     }
 }
 
+fn leaves_workspace(source_dir: &str, import: &str) -> bool {
+    if !import.starts_with('.') {
+        return false;
+    }
+    let mut depth = source_dir
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .count();
+    for part in import.split(['/', '\\']) {
+        match part {
+            "" | "." => {}
+            ".." if depth == 0 => return true,
+            ".." => depth -= 1,
+            _ => depth += 1,
+        }
+    }
+    false
+}
+
 pub(super) fn analyze(
     scan: &ImportScanReport,
     context: &BoundaryContext,
@@ -119,6 +138,10 @@ pub(super) fn analyze(
             unresolved += 1;
             continue;
         };
+        if leaves_workspace(&record.source_dir, &record.import_path) {
+            unresolved += 1;
+            continue;
+        }
         let Some(path) =
             resolve_import_path_with_context(&record.source_dir, &record.import_path, context)
         else {

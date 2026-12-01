@@ -305,7 +305,7 @@ strongly connected groups of scanned source files, including self-imports.
 File targets use the existing workspace alias resolver, then an exact scanned
 path or a unique extension/index candidate from the configured extensions. A
 fallback remains unresolved if an existing file outside the scan could also
-match the import.
+match the import. Relative imports that leave the workspace are unresolved.
 Ambiguous and unresolved or external import records are counted but never
 invented as edges. The report includes the source import lines for each internal
 edge in a cyclic group. Type-only and runtime import references are not
