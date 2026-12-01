@@ -65,5 +65,19 @@ exports.run = async () => {
   deletion.deleteFile(moved);
   assert.ok(await vscode.workspace.applyEdit(deletion));
   await waitFor(() => movedDiagnostics().length === 0);
+  const dependency = vscode.Uri.file(join(root, "domains", "billing", "shared", "dependency.ts"));
+  await writeFile(dependency.fsPath, "import '../../order/shared/public';\n");
+  const dependencyDocument = await vscode.workspace.openTextDocument(dependency);
+  await vscode.window.showTextDocument(dependencyDocument);
+  const undeclared = () => vscode.languages.getDiagnostics(dependency)
+    .find(item => item.source === "Boundra" && item.code === "BR-006");
+  await waitFor(undeclared);
+  const actions = await vscode.commands.executeCommand(
+    "vscode.executeCodeActionProvider",
+    dependency,
+    undeclared().range,
+    vscode.CodeActionKind.QuickFix.value,
+  );
+  assert.ok(actions.some(action => action.title === "Preview declaration: billing → order"));
   console.log("Boundra VS Code host test: OK");
 };
