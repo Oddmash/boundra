@@ -26,6 +26,14 @@ fn shared_config_fixture_matches_native_loader() {
     );
 
     assert_eq!(
+        config.check_boundaries.additional_rule_exceptions[0].reason,
+        "temporary migration"
+    );
+    assert_eq!(
+        config.check_boundaries.additional_rules,
+        vec!["BR-008", "BR-009", "BR-010"]
+    );
+    assert_eq!(
         config.check_boundaries.include_extensions,
         vec!["ts", "tsx", "svelte"]
     );

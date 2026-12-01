@@ -6,6 +6,19 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
+### Added
+
+- `boundra audit` compares declared and observed domain dependencies with source evidence and scan coverage.
+- Add opt-in BR-008 through BR-010 and exact scoped exceptions for enabled additional rules.
+- Add optional file-cycle evidence to the dependency audit.
+
+### Changed
+
+- Improve development Error View accessibility, focus restoration, responsive layout and editor feedback.
+- Expand multi-domain benchmark coverage without changing default analyzer behavior.
+
 ## [0.8.1] - 2026-11-27
 
 ### Changed

@@ -261,7 +261,7 @@ Git references or failed/empty scans return 2. Nothing is modified.
 ## 4. Rule explanations
 
 `boundra explain BR-001 [--format text|json]` explains a built-in boundary
-rule without loading a workspace. Rule codes BR-001 through BR-007 are accepted
+rule without loading a workspace. Rule codes BR-001 through BR-010 are accepted
 case-insensitively. Text includes the cause, valid and invalid examples, and
 resolution guidance. JSON contains `rule`, `title`, `description`, `reason`,
 `invalid_example`, `valid_example`, `suggestion`, and `meta.command`. Unknown
@@ -297,3 +297,19 @@ Output is deterministic and read-only. Exit 0 indicates a completed report, even
 with dependency drift; exit 2 indicates invalid configuration or options, and
 exit 3 indicates a failed scan. Use `check-boundaries` separately for enforcement.
 Existing `graph-domains` and `impact` remain declared-only and unchanged.
+
+### Optional file-cycle report
+
+`boundra audit --file-cycles [--root <path>] [--format text|json]` also reports
+strongly connected groups of scanned source files, including self-imports.
+File targets use the existing workspace alias resolver, then an exact scanned
+path or a unique extension/index candidate from the configured extensions. A
+fallback remains unresolved if an existing file outside the scan could also
+match the import. Relative imports that leave the workspace are unresolved.
+Ambiguous and unresolved or external import records are counted but never
+invented as edges. The report includes the source import lines for each internal
+edge in a cyclic group. Type-only and runtime import references are not
+separated by the existing parser; this is source dependency evidence, not a
+runtime cycle diagnosis. The group algorithm is iterative and linear in the
+number of graph vertices and edges after resolution and ordering. Findings are
+read-only; the exit code and normal audit output are unchanged.

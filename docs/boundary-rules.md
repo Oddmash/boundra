@@ -42,6 +42,27 @@ discovered domain manifest. It may be nested below `paths.domains`.
 
 An import resolving to a target domain listed under its source domain in `checkBoundaries.denyDomainDependencies` is prohibited, even if its public API is declared. The default map is empty. Existing BR-001 through BR-006 still apply independently.
 
+### BR-008: Domain-to-application isolation (opt-in)
+
+A discovered domain cannot import a path in the configured application root.
+Domain and package roots take precedence when roots overlap. Move reusable logic
+into the domain or a workspace package.
+
+### BR-009: Domain implementation-to-test isolation (opt-in)
+
+Domain client, server, shared and MCP files cannot import any discovered domain's
+tests layer. Test-to-test and test-to-implementation imports are not restricted
+by this rule.
+
+### BR-010: Package-to-domain public API policy (opt-in)
+
+Files in the configured workspace packages root, excluding discovered domain
+files, must use the target domain's declared public API.
+
+Enable these additive rules through `checkBoundaries.additionalRules`. They
+are off by default and cannot disable BR-001 through BR-007. See ADR 0018.
+A narrowly scoped exception may be declared in `checkBoundaries.additionalRuleExceptions` with an enabled rule ID, exact source file, exact import specifier and nonempty reason. Hard rules still report independently. See ADR 0019.
+
 ## 2. Allow List
 
 - `client -> shared`

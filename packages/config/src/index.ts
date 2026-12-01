@@ -36,11 +36,20 @@ export interface BoundraBoundaryPolicyConfig {
   shared?: BoundraSharedPolicyConfig;
 }
 
+export interface BoundraRuleException {
+  rule: string;
+  sourceFile: string;
+  importPath: string;
+  reason: string;
+}
+
 export interface BoundraCheckBoundariesConfig {
   includeExtensions?: readonly string[];
   ignore?: readonly string[];
   capabilities?: BoundraCapabilityConfig;
   policy?: BoundraBoundaryPolicyConfig;
+  additionalRules?: readonly string[];
+  additionalRuleExceptions?: readonly BoundraRuleException[];
   denyDomainDependencies?: Readonly<Record<string, readonly string[]>>;
 }
 
