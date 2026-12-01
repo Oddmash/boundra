@@ -269,3 +269,5 @@ Boundra 프로젝트 모델에 영향을 미치는 것은 `compilerOptions.paths
 `additionalRules`는 `BR-008`, `BR-009`, `BR-010` 중 추가 규칙 ID를 지정하는 선택적 배열입니다. 기본값은 빈 배열이며 알 수 없는 ID와 중복 ID는 거부합니다. 기존 규칙은 변경되지 않습니다.
 
 `additionalRuleExceptions`는 활성화된 추가 규칙의 `rule`, 정확한 `sourceFile`, `importPath`, 비어 있지 않은 `reason`을 지정합니다. 중복, 비정상 경로 및 기본 규칙 예외는 거부합니다.
+
+`additionalRuleSeverity`는 활성화된 추가 규칙의 심각도를 `error` 또는 `warning`으로 설정합니다. 기본값은 `error`입니다.

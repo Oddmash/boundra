@@ -251,3 +251,5 @@ boundra.config.json
 `additionalRules` 为可选数组，指定 `BR-008`、`BR-009`、`BR-010`。默认为空，拒绝未知或重复 ID，不改变现有规则。
 
 `additionalRuleExceptions` 指定已启用附加规则的 `rule`、精确的 `sourceFile`、`importPath` 和非空 `reason`。拒绝重复项、无效路径以及对内置规则的例外。
+
+`additionalRuleSeverity` 将已启用附加规则的严重性设置为 `error` 或 `warning`，默认为 `error`。
