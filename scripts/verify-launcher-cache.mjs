@@ -28,19 +28,45 @@ export async function verifyLauncherCache({ binary, cleanRoom, launcher, version
   await exec("tar", ["-acf", archive, "-C", fixture, directory]);
   const digest = createHash("sha256").update(await readFile(archive)).digest("hex");
   const fakeDownload = join(fixture, "mock-download.mjs");
+  const callers = 6;
   await writeFile(fakeDownload, `
-    import { readFile } from "node:fs/promises";
-    import { basename } from "node:path";
+    import fs from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    import { basename, join } from "node:path";
+    import { setTimeout as delay } from "node:timers/promises";
     const archive = process.env.BOUNDRA_TEST_ARCHIVE;
     globalThis.fetch = async input => {
       if (process.env.BOUNDRA_TEST_OFFLINE) throw new Error("cache unexpectedly downloaded an asset");
       const asset = new URL(input).pathname.split("/").at(-1);
-      if (asset === basename(archive)) return new Response(await readFile(archive));
+      if (asset === basename(archive)) return new Response(await fs.readFile(archive));
       if (asset === "checksums-sha256.txt") {
         return new Response(process.env.BOUNDRA_TEST_DIGEST + "  " + basename(archive) + "\\n");
       }
       throw new Error("unexpected download: " + asset);
     };
+
+    const rendezvous = process.env.BOUNDRA_TEST_RENDEZVOUS;
+    if (rendezvous) {
+      async function waitFor(predicate) {
+        const deadline = Date.now() + 20_000;
+        while (!(await predicate(await fs.readdir(rendezvous)))) {
+          if (Date.now() > deadline) throw new Error("timed out waiting for concurrent cache publishers");
+          await delay(20);
+        }
+      }
+      const publish = fs.rename;
+      fs.rename = async (...paths) => {
+        await fs.writeFile(join(rendezvous, "ready-" + process.pid), "");
+        await waitFor(names => names.filter(name => name.startsWith("ready-")).length === ${callers});
+        if (process.env.BOUNDRA_TEST_LOSE_RENAME) {
+          await waitFor(names => names.includes("published"));
+          throw Object.assign(new Error("simulated sharing violation on rename"), { code: "EPERM" });
+        }
+        await publish(...paths);
+        await fs.writeFile(join(rendezvous, "published"), "");
+      };
+      syncBuiltinESMExports();
+    }
   `);
   const cache = join(fixture, "concurrent cache");
   function launch(extraEnv = {}) {
@@ -61,7 +87,12 @@ export async function verifyLauncherCache({ binary, cleanRoom, launcher, version
     launch({ BOUNDRA_CACHE_DIR: join(fixture, "rejected"), BOUNDRA_TEST_DIGEST: "invalid" }),
     /checksum mismatch/,
   );
-  const results = await Promise.allSettled(Array.from({ length: 6 }, () => launch()));
+  const rendezvous = join(fixture, "publish barrier");
+  await mkdir(rendezvous);
+  const results = await Promise.allSettled(Array.from({ length: callers }, (_, index) => launch({
+    BOUNDRA_TEST_RENDEZVOUS: rendezvous,
+    BOUNDRA_TEST_LOSE_RENAME: index === 0 ? "1" : "",
+  })));
   for (const result of results) {
     if (result.status === "rejected") throw result.reason;
     assert.equal(result.value.stdout.trim(), `boundra ${version}`);
@@ -70,7 +101,7 @@ export async function verifyLauncherCache({ binary, cleanRoom, launcher, version
   assert.deepEqual(await readdir(join(cache, version, directory)), [basename(binary)]);
   const { stdout } = await launch({ BOUNDRA_TEST_OFFLINE: "1" });
   assert.equal(stdout.trim(), `boundra ${version}`);
-  console.log("launcher cache: 6 concurrent starts, offline cache hit and checksum rejection passed");
+  console.log("launcher cache: 6 contending starts, losing rename recovery, offline cache hit and checksum rejection passed");
 }
 
 if (import.meta.main) {
