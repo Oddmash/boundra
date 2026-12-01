@@ -311,3 +311,27 @@ separated by the existing parser; this is source dependency evidence, not a
 runtime cycle diagnosis. The group algorithm is iterative and linear in the
 number of graph vertices and edges after resolution and ordering. Findings are
 read-only; the exit code and normal audit output are unchanged.
+
+### Read-only architecture queries
+
+- `boundra stats [--root <path>] [--format text|json]` summarizes scan coverage,
+  relationship classifications, and incoming/outgoing declared and observed
+  coupling per domain. A relationship that is both declared and observed
+  contributes to each respective count.
+- `boundra why <from> <to> [--root <path>] [--format text|json]` shows one
+  shortest directed domain path over the union of declared and observed edges,
+  including each step's classification and source evidence. Equal-length paths
+  are resolved by domain name. A missing path is a successful result with an
+  empty path. Unknown domains produce an input error.
+- `boundra diff <before-audit.json> <after-audit.json> [--format text|json]`
+  compares two reports saved with `boundra audit --format json`. It lists added
+  or removed domains and changes to the presence or classification of domain
+  edges. Import line movement, evidence-only edits, coverage-only changes and
+  optional file-cycle data do not change the diff. Snapshot paths are relative
+  to the current directory unless absolute.
+
+These queries are read-only. A completed report exits 0 regardless of findings.
+Invalid commands, snapshots, configuration or domain names exit 2, and failures
+to scan live sources exit 3. Paths and counts reflect audit coverage and lexical
+resolution. Use `check-boundaries` for enforcement and `impact` for its existing
+declared-graph contract.
