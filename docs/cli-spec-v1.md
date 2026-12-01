@@ -141,8 +141,10 @@ Input rules:
 
 Options:
 - `--root <path>` (default: `.`)
+- `--dry-run` validates the same change and shows the manifest path and
+  `dependsOn` values before and after. It leaves the workspace untouched.
 
-Side effects:
+Side effects when invoked without `--dry-run`:
 - append `<dependency>` to the discovered `<domain>` manifest `dependsOn`
 - preserve existing dependencies
 - do not add duplicates
