@@ -297,7 +297,75 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .as_str()
         .unwrap()
         .contains("manifest cycle"));
+    let rejected = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(["audit", "--dependency-plan", "--apply", "--format=json"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&rejected.stdout).contains("require manual review"));
     for (path, bytes) in manifests {
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
+}
+
+#[test]
+fn dependency_plan_batch_apply_requires_explicit_intent_and_is_idempotent() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-batch-plan-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    for (name, imports) in [
+        ("billing", "import '../../order/shared/public';\n"),
+        ("order", "import '../../shipping/shared/public';\n"),
+        ("shipping", "export {};\n"),
+    ] {
+        let domain = root.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(domain.join("shared/public.ts"), imports).unwrap();
+        fs::write(
+            domain.join("domain.json"),
+            serde_json::json!({
+                "name": name,
+                "publicApi": {"client":[],"server":[],"shared":["./shared/public.ts"]},
+                "dependsOn":[],
+                "custom": {"preserve":true},
+            })
+            .to_string(),
+        )
+        .unwrap();
+    }
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run(&["audit", "--apply"]).status.code(), Some(2));
+    let args = ["audit", "--dependency-plan", "--apply", "--format=json"];
+    let applied = run(&args);
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stdout)
+    );
+    let result: Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert_eq!(result["applied_count"], 2);
+    for (name, target) in [("billing", "order"), ("order", "shipping")] {
+        let manifest = root.join("domains").join(name).join("domain.json");
+        let contents: Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+        assert_eq!(contents["dependsOn"], serde_json::json!([target]));
+        assert_eq!(contents["custom"]["preserve"], true);
+    }
+    let repeated = run(&args);
+    assert!(repeated.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&repeated.stdout).unwrap()["applied_count"],
+        0
+    );
 }

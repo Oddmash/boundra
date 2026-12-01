@@ -329,3 +329,11 @@ A plan writes no files. Review each proposed declaration and explicitly apply
 it from the audited workspace root with the shown `add-dependency` command.
 The apply command revalidates the current project. Re-run the audit after changing source or config. The plan
 does not propose removals from missing scan evidence.
+
+After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
+the currently proposed declarations as a batch. The command refuses the batch
+when any edge requires manual review or when a target manifest has changed
+since it was read. It stages both the replacement and original bytes before
+writing. If a write fails, it restores earlier changes when their files still
+contain the applied bytes. A file changed externally during the operation is
+reported for manual recovery. A successful repeat has zero pending declarations.

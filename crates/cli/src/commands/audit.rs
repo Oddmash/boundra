@@ -19,6 +19,7 @@ pub(crate) struct AuditOptions {
     pub(crate) format: OutputFormat,
     pub(crate) file_cycles: bool,
     pub(crate) dependency_plan: bool,
+    pub(crate) apply_dependency_plan: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -220,12 +221,27 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
     };
     let mut report = build_report(&scan, &context);
     if options.dependency_plan {
-        dependency_plan::render(
+        let result = dependency_plan::run(
             &report,
             &context,
             &project.config.check_boundaries.deny_domain_dependencies,
             options.format,
+            options.apply_dependency_plan.then_some((
+                options.root.as_path(),
+                project.config.domain.manifest_file.as_str(),
+            )),
         );
+        if let Err((code, message)) = result {
+            report_error(
+                options,
+                &CliDiagnostic::new(
+                    "DEPENDENCY-005",
+                    message,
+                    "review the plan and retry from the current workspace",
+                ),
+            );
+            return code;
+        }
         return 0;
     }
     if options.file_cycles {
