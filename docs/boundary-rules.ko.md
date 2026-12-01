@@ -148,3 +148,5 @@ suggestion: move contract/type to shared or call via public API.
 - BR-010: 공통 패키지는 도메인의 선언된 공개 API만 참조합니다.
 
 `checkBoundaries.additionalRules`로 개별 활성화합니다. 기본값은 빈 배열이며 BR-001~007은 유지됩니다.
+
+`additionalRuleExceptions`는 활성화된 추가 규칙의 `rule`, 정확한 `sourceFile`, `importPath`, 비어 있지 않은 `reason`을 지정합니다. 중복, 비정상 경로 및 기본 규칙 예외는 거부합니다.

@@ -27,6 +27,7 @@ const config = defineConfig({
   checkBoundaries: {
     includeExtensions: ["ts", "tsx", "svelte"],
     additionalRules: ["BR-008"],
+    additionalRuleExceptions: [{rule: "BR-008", sourceFile: "domains/order/server/service.ts", importPath: "../../../apps/web/main", reason: "migration"}],
     capabilities: {
       external: {
         react: ["ui"],
@@ -60,6 +61,7 @@ const fixturePath = new URL(
 );
 const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as BoundraConfig;
 const fixtureConfig = defineConfig(fixture);
+assert(fixtureConfig.checkBoundaries?.additionalRuleExceptions?.[0]?.reason === "temporary migration", "shared fixture should preserve exception reason");
 assert(fixtureConfig.checkBoundaries?.additionalRules?.includes("BR-010"), "shared fixture should preserve opt-in rules");
 
 assert(

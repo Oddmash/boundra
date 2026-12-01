@@ -110,3 +110,5 @@ suggestion: move contract/type to shared or call via public API.
 - BR-010: ワークスペースパッケージは宣言されたドメイン公開 API のみを参照できます。
 
 `checkBoundaries.additionalRules` で個別に有効化します。既定値は空の配列で BR-001〜007 は維持されます。
+
+`additionalRuleExceptions` は有効な追加規則の `rule`、正確な `sourceFile`、`importPath`、空でない `reason` を指定します。重複、不正なパス、既定規則の例外は拒否します。
