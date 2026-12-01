@@ -4,7 +4,7 @@
 
 [English](user-guide.md) · [日本語](user-guide.ja.md) · [简体中文](user-guide.zh-cn.md)
 
-Boundra는 Rust 기반 소스 아키텍처 검사기와 프레임워크 중립적인 TypeScript 계약 런타임을 결합합니다. 이 가이드는 공개된 v0.7.0 동작을 기준으로 합니다. 새로운 프레임워크, 호스팅 서비스 또는 자동 API 서버를 전제로 하지 않습니다.
+Boundra는 Rust 기반 소스 아키텍처 검사기와 프레임워크 중립적인 TypeScript 계약 런타임을 결합합니다. 이 가이드는 공개된 v0.9.0 동작을 기준으로 합니다. 새로운 프레임워크, 호스팅 서비스 또는 자동 API 서버를 전제로 하지 않습니다.
 
 <a id="1-install-and-verify"></a>
 
@@ -48,6 +48,19 @@ pnpm exec boundra graph-domains --format mermaid
 | domains/order/shared/ | 순수 계약 및 스키마 |
 | domains/commerce/billing/ | 자체 매니페스트를 가진 중첩 도메인 |
 | packages/ | 재사용 가능한 워크스페이스 패키지 |
+
+### 기존 프로젝트 구조 점검하기
+
+애플리케이션을 바꾸기 전에 `migrate`로 소스 디렉터리를 살펴보세요. 파일을 수정하지 않고 도메인 후보와 스캔 경고를 보여줍니다. `src`는 프로젝트에 실제로 존재하는 `apps` 또는 `packages` 같은 디렉터리로 바꾸세요. 시험 적용할 도메인 하나를 고르고 `paths.apps`, `paths.domains`, `paths.packages`를 실제 구조에 맞춘 뒤 의도적으로 공개할 진입점만 선언하세요. 버전을 올릴 때는 별도 브랜치에서 현재 잠금 파일과 JSON 검사 결과를 보관하세요. 목표 `boundra` 버전을 고정하고 릴리스 노트를 읽은 뒤 같은 검사에서 커버리지와 진단이 어떻게 달라졌는지 비교하세요. 기존 타입 검사, 테스트, 프레임워크 빌드도 실행하세요.
+
+```sh
+pnpm exec boundra migrate --from src --format json
+pnpm exec boundra check-boundaries --format json --min-domains 1
+```
+
+시험 도메인의 manifest가 준비되면 `--min-domains 1`로 검사에 도메인이 포함됐는지 확인하세요. 도메인이나 확장자가 빠지거나 별칭이 해석되지 않으면 진단이 없는 보고서의 커버리지도 제한됩니다. 문서에 명시된 패키지 진입점을 사용하세요. [설정 명세](config-spec.ko.md), [패키지와 프레임워크 API](framework-surface.ko.md), [릴리스 노트](https://github.com/Oddmash/boundra/releases)를 참고하세요.
+
+기존 구조에 manifest를 추가할 때는 `publicApi`의 세 목록을 모두 명시하세요. 사용하지 않는 계층은 빈 목록으로 적어야 기본 경로를 찾지 않습니다. 앱에서 워크스페이스 패키지 이름으로 가져오는 경우 분석기가 해당 경로를 찾는지 확인하세요. 예를 들어 루트 TypeScript 설정에 시험 도메인의 기존 공개 경로를 연결하고, manifest에서 경로 하나를 임시로 빼서 예상한 진단이 나오는지 확인할 수 있습니다.
 
 <a id="3-declare-public-interfaces"></a>
 
