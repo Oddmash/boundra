@@ -313,3 +313,11 @@ separated by the existing parser; this is source dependency evidence, not a
 runtime cycle diagnosis. The group algorithm is iterative and linear in the
 number of graph vertices and edges after resolution and ordering. Findings are
 read-only; the exit code and normal audit output are unchanged.
+
+### GitHub Actions template
+
+Run `boundra ci-template` to print a GitHub Actions workflow for a pnpm project.
+The repository must declare pnpm in `packageManager`, commit its lockfile, and
+install Boundra as a project dependency. The workflow checks the project on
+pull requests and requires at least one scanned domain. Save the output under
+`.github/workflows/` after reviewing it. The command writes only to stdout.

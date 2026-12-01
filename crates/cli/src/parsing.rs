@@ -23,6 +23,7 @@ pub(crate) enum Command {
     Audit(AuditOptions),
     Baseline(BaselineOptions),
     Changed(ChangedOptions),
+    CiTemplate,
     CheckBoundaries(CheckBoundariesOptions),
     CreateDomain(CreateDomainOptions),
     GraphDomains(GraphDomainsOptions),
@@ -78,6 +79,8 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
             [flag, root] if flag == "--root" && !root.is_empty() => Ok(Command::Mcp(root.into())),
             _ => Err("mcp requires --root <workspace-path>".into()),
         },
+        "ci-template" if args.len() == 1 => Ok(Command::CiTemplate),
+        "ci-template" => Err("ci-template does not accept options".into()),
         "completions" => match &args[1..] {
             [shell] => crate::commands::completions::Shell::parse(shell).map(Command::Completions),
             _ => Err("completions requires exactly one shell: bash, zsh or fish".into()),
