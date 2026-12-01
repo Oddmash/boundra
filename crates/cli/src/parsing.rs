@@ -89,8 +89,15 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
 }
 
 fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
-    let options = parse_doctor_options(args)?;
+    let file_cycles = args.iter().any(|arg| arg == "--file-cycles");
+    let remaining: Vec<_> = args
+        .iter()
+        .filter(|arg| arg.as_str() != "--file-cycles")
+        .cloned()
+        .collect();
+    let options = parse_doctor_options(&remaining)?;
     Ok(AuditOptions {
+        file_cycles,
         root: options.root.unwrap_or_else(|| PathBuf::from(".")),
         format: options.format,
     })
