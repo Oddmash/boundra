@@ -120,4 +120,30 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
         assert_eq!(invalid.status.code(), Some(2));
         assert!(String::from_utf8_lossy(&invalid.stdout).contains("additionalRules"));
     }
+    let exception = serde_json::json!({"rule":"BR-010", "sourceFile":"libraries/util/index.ts", "importPath":"@domain/server/checkout", "reason":"migration"});
+    let mut config = serde_json::json!({"paths":{"apps":".","packages":"libraries"},"checkBoundaries":{"additionalRules":["BR-008","BR-009","BR-010"],"additionalRuleExceptions":[exception.clone()]}});
+    write("boundra.config.json", &config.to_string());
+    let output = run(&["check-boundaries", "--format", "json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut codes = report["violations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["rule"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    codes.sort_unstable();
+    assert_eq!(codes, ["BR-005", "BR-008", "BR-009"]);
+    for invalid in [
+        serde_json::Value::Null,
+        serde_json::json!([exception.clone(), exception.clone()]),
+        serde_json::json!([{"rule":"BR-005","sourceFile":"libraries/util/index.ts","importPath":"@domain/server/checkout","reason":"migration"}]),
+        serde_json::json!([{"rule":"BR-010","sourceFile":"../libraries/util/index.ts","importPath":"@domain/server/checkout","reason":"migration"}]),
+        serde_json::json!([{"rule":"BR-010","sourceFile":"libraries/util/index.ts","importPath":"@domain/server/checkout","reason":" "}]),
+    ] {
+        config["checkBoundaries"]["additionalRuleExceptions"] = invalid;
+        write("boundra.config.json", &config.to_string());
+        let output = run(&["check-boundaries", "--format", "json"]);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("additionalRuleExceptions"));
+    }
 }
