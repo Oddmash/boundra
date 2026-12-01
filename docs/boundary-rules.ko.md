@@ -146,6 +146,7 @@ suggestion: move contract/type to shared or call via public API.
 - BR-008: 도메인에서 앱 계층을 참조하지 않습니다. 도메인·패키지 루트를 우선합니다.
 - BR-009: 도메인 구현 계층(client, server, shared, MCP)에서 도메인 테스트 계층을 참조하지 않습니다.
 - BR-010: 공통 패키지는 도메인의 선언된 공개 API만 참조합니다.
+- BR-011: 금지된 대상 도메인까지 이어지는 두 단계 이상의 실제 import 경로를 보고합니다.
 
 `checkBoundaries.additionalRules`로 개별 활성화합니다. 기본값은 빈 배열이며 BR-001~007은 유지됩니다.
 

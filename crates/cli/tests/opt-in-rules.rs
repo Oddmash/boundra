@@ -154,3 +154,101 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
         assert!(String::from_utf8_lossy(&output.stdout).contains("additionalRuleExceptions"));
     }
 }
+
+#[test]
+fn transitive_domain_denials_follow_observed_paths_and_scoped_exceptions() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = Fixture(
+        std::env::temp_dir().join(format!("boundra-transitive-{}-{now}", std::process::id())),
+    );
+    for (name, dependencies, imports) in [
+        (
+            "billing",
+            vec!["audit", "order", "shipping"],
+            "import '../../order/shared/public';\nimport '../../audit/shared/public';\n",
+        ),
+        (
+            "audit",
+            vec!["shipping"],
+            "import '../../shipping/shared/public';\n",
+        ),
+        (
+            "order",
+            vec!["shipping"],
+            "import '../../shipping/shared/public';\n",
+        ),
+        ("shipping", vec![], "export {};\n"),
+    ] {
+        let domain = root.0.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(
+            domain.join("domain.json"),
+            serde_json::json!({
+                "name": name, "publicApi":{"client":[],"server":[],"shared":["./shared/public.ts"]},
+                "dependsOn":dependencies,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(domain.join("shared/public.ts"), imports).unwrap();
+    }
+    let check = |options: serde_json::Value, expected_exit: i32| {
+        fs::write(
+            root.0.join("boundra.config.json"),
+            serde_json::json!({"checkBoundaries": options}).to_string(),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["check-boundaries", "--format", "json"])
+            .current_dir(&root.0)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected_exit));
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let mut config = serde_json::json!({"denyDomainDependencies":{"billing":["shipping"]}});
+    assert_eq!(
+        check(config.clone(), 0)["violations"],
+        serde_json::json!([])
+    );
+    config["additionalRules"] = serde_json::json!(["BR-011"]);
+    let first = check(config.clone(), 1);
+    assert_eq!(first["violations"][0]["rule"], "BR-011");
+    assert_eq!(first["violations"][0]["line"], 2);
+    assert!(first["violations"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("billing -> audit -> shipping"));
+
+    config["additionalRuleExceptions"] = serde_json::json!([{
+        "rule":"BR-011", "sourceFile":"domains/billing/shared/public.ts",
+        "importPath":"../../audit/shared/public", "reason":"approved migration",
+    }]);
+    let next = check(config.clone(), 1);
+    assert_eq!(next["violations"][0]["line"], 1);
+    assert!(next["violations"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("billing -> order -> shipping"));
+
+    fs::write(
+        root.0.join("domains/order/shared/public.ts"),
+        "export {};\n",
+    )
+    .unwrap();
+    assert_eq!(
+        check(config.clone(), 0)["violations"],
+        serde_json::json!([])
+    );
+    fs::write(
+        root.0.join("domains/billing/shared/public.ts"),
+        "import '../../shipping/shared/public';\n",
+    )
+    .unwrap();
+    let direct = check(config, 1);
+    assert_eq!(direct["violations"].as_array().unwrap().len(), 1);
+    assert_eq!(direct["violations"][0]["rule"], "BR-007");
+}
