@@ -1,3 +1,6 @@
+#[path = "file-graph.rs"]
+mod file_graph;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -12,6 +15,7 @@ use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 pub(crate) struct AuditOptions {
     pub(crate) root: PathBuf,
     pub(crate) format: OutputFormat,
+    pub(crate) file_cycles: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -19,6 +23,8 @@ struct AuditReport {
     domains: Vec<DomainCoverage>,
     edges: Vec<DependencyEdge>,
     meta: AuditMeta,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_cycles: Option<file_graph::FileCycleReport>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -162,6 +168,7 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
         domains,
         edges,
         meta,
+        file_cycles: None,
     }
 }
 
@@ -200,17 +207,23 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
             return 3;
         }
     };
-    let report = build_report(
-        &scan,
-        &BoundaryContext {
-            apps_path: project.config.paths.apps,
-            domains_path: project.config.paths.domains,
-            packages_path: project.config.paths.packages,
-            domains: project.domains,
-            domain_roots: project.domain_roots,
-            path_aliases: project.path_aliases,
-        },
-    );
+    let context = BoundaryContext {
+        apps_path: project.config.paths.apps,
+        domains_path: project.config.paths.domains,
+        packages_path: project.config.paths.packages,
+        domains: project.domains,
+        domain_roots: project.domain_roots,
+        path_aliases: project.path_aliases,
+    };
+    let mut report = build_report(&scan, &context);
+    if options.file_cycles {
+        report.file_cycles = Some(file_graph::analyze(
+            &scan,
+            &context,
+            &scan_options.include_extensions,
+            &options.root,
+        ));
+    }
     match options.format {
         OutputFormat::Json => println!(
             "{}",
@@ -242,6 +255,20 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
                         "  {}:{} {} -> {}",
                         evidence.file, evidence.line, evidence.import, evidence.resolved_path
                     );
+                }
+            }
+            if let Some(cycles) = report.file_cycles {
+                println!("File cycle groups: {} ({} resolved imports, {} ambiguous, {} unresolved/external)", cycles.groups.len(), cycles.resolved_import_count, cycles.ambiguous_import_count, cycles.unresolved_or_external_import_count);
+                for group in cycles.groups {
+                    println!("  Cycle group: {}", group.files.join(", "));
+                    for edge in group.edges {
+                        for evidence in edge.evidence {
+                            println!(
+                                "    {}:{} {} -> {}",
+                                edge.from, evidence.line, evidence.import, edge.to
+                            );
+                        }
+                    }
                 }
             }
             println!("Use check-boundaries for enforcement; declared-only edges may be outside scan coverage.");

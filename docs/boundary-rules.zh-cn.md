@@ -110,3 +110,5 @@ suggestion: move contract/type to shared or call via public API.
 - BR-010：工作区包仅可引用域声明的公开 API。
 
 通过 `checkBoundaries.additionalRules` 单独启用。默认空数组，保留 BR-001 至 BR-007。
+
+`additionalRuleExceptions` 指定已启用附加规则的 `rule`、精确的 `sourceFile`、`importPath` 和非空 `reason`。拒绝重复项、无效路径以及对内置规则的例外。

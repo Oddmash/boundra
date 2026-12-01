@@ -18,6 +18,7 @@
   },
   "checkBoundaries": {
     "additionalRules": ["BR-008", "BR-009", "BR-010"],
+    "additionalRuleExceptions": [{"rule":"BR-008","sourceFile":"bounded-contexts/order/backend/service.ts","importPath":"../../products/main","reason":"temporary migration"}],
     "includeExtensions": ["ts", "tsx", "svelte"],
     "ignore": ["**/generated/**", "**/.cache/**"],
     "capabilities": {

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use boundra_core::{
     normalize_workspace_path as normalize_path, CheckBoundariesConfig, DomainManifest,
@@ -48,9 +48,27 @@ pub fn check_boundaries_with_config(
     let mut violations = Vec::new();
     let domain_index = DomainRootIndex::new(&context.domain_roots);
 
-    let enabled = |rule: RuleCode| config.additional_rules.iter().any(|id| id == rule.as_str());
+    let exceptions: BTreeSet<_> = config
+        .additional_rule_exceptions
+        .iter()
+        .map(|entry| {
+            (
+                entry.rule.as_str(),
+                entry.source_file.as_str(),
+                entry.import_path.as_str(),
+            )
+        })
+        .collect();
 
     for record in imports {
+        let enabled = |rule: RuleCode| {
+            config.additional_rules.iter().any(|id| id == rule.as_str())
+                && !exceptions.contains(&(
+                    rule.as_str(),
+                    record.source_file.as_str(),
+                    record.import_path.as_str(),
+                ))
+        };
         let (source_domain, source_layer) =
             parse_domain_path_with_context(&record.source_file, context, &domain_index)
                 .unwrap_or((String::new(), Layer::Unknown));

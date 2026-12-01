@@ -61,6 +61,7 @@ files, must use the target domain's declared public API.
 
 Enable these additive rules through `checkBoundaries.additionalRules`. They
 are off by default and cannot disable BR-001 through BR-007. See ADR 0018.
+A narrowly scoped exception may be declared in `checkBoundaries.additionalRuleExceptions` with an enabled rule ID, exact source file, exact import specifier and nonempty reason. Hard rules still report independently. See ADR 0019.
 
 ## 2. Allow List
 
