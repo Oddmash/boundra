@@ -5,6 +5,7 @@ function activate(context, vscode = require("vscode")) {
   if (!vscode.workspace.isTrusted) return;
   const output = vscode.window.createOutputChannel("Boundra");
   const roots = new Map();
+  const diagnosticRoots = new WeakMap();
   const schedule = (uri, directory = false) => {
     if (!uri || uri.scheme !== "file" || !vscode.workspace.isTrusted) return;
     const folder = vscode.workspace.getWorkspaceFolder(uri);
@@ -29,6 +30,7 @@ function activate(context, vscode = require("vscode")) {
           const diagnostic = new vscode.Diagnostic(range, `${item.message}\n${item.suggestion}`, vscode.DiagnosticSeverity.Error);
           diagnostic.source = "Boundra";
           diagnostic.code = item.rule;
+          if (item.rule === "BR-006") diagnosticRoots.set(diagnostic, root);
           return diagnostic;
         });
         for (const error of result.errors) output.appendLine(`[${root}] ${error}`);
@@ -38,16 +40,19 @@ function activate(context, vscode = require("vscode")) {
     }
     state.scheduler.schedule();
   };
-  const previewRoot = uri => {
+  const previewRoot = (uri, diagnostic) => {
     if (!uri || uri.scheme !== "file" || !vscode.workspace.isTrusted) return;
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     if (!folder || !inside(folder.uri.fsPath, uri.fsPath)) return;
-    return findRoot(dirname(uri.fsPath), folder.uri.fsPath);
+    const root = diagnosticRoots.get(diagnostic);
+    if (!root || root !== findRoot(dirname(uri.fsPath), folder.uri.fsPath)) return;
+    const current = roots.get(root)?.collection.get(uri);
+    if (current?.includes(diagnostic)) return root;
   };
   const provider = {
     provideCodeActions(document, _range, actionContext) {
-      if (!previewRoot(document.uri)) return [];
       return actionContext.diagnostics.flatMap(diagnostic => {
+        if (!previewRoot(document.uri, diagnostic)) return [];
         const preview = dependencyPreview(diagnostic);
         if (!preview) return [];
         const action = new vscode.CodeAction(`Preview declaration: ${preview.source} → ${preview.target}`, vscode.CodeActionKind.QuickFix);
@@ -61,14 +66,15 @@ function activate(context, vscode = require("vscode")) {
     providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
   }));
   context.subscriptions.push(vscode.commands.registerCommand("boundra.previewDependency", async (uri, diagnostic) => {
-    const root = previewRoot(uri);
+    const root = previewRoot(uri, diagnostic);
     const preview = dependencyPreview(diagnostic);
     if (!root || !preview) return;
     const message = `Preview only: add '${preview.target}' to '${preview.source}' dependsOn in ${root}. Inspect the dependency and current diagnostic before running the command.`;
     output.appendLine(message);
     output.appendLine(`Run from the Boundra root: ${preview.command}`);
     output.show(true);
-    if (await vscode.window.showInformationMessage(message, "Copy command") === "Copy command") {
+    const choice = await vscode.window.showInformationMessage(message, "Copy command");
+    if (choice === "Copy command" && previewRoot(uri, diagnostic) === root) {
       await vscode.env.clipboard.writeText(preview.command);
     }
   }));

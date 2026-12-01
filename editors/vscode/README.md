@@ -25,7 +25,7 @@ Follow the [Boundra quickstart](https://oddmash.github.io/boundra/docs/quickstar
 for a first boundary check. See the [CLI installation guide](https://oddmash.github.io/boundra/docs/cli-install/)
 for supported platforms and native installation.
 
-For a BR-006 diagnostic, use the lightbulb action **Preview declaration** to inspect the suggested domain dependency. The preview does not edit files, execute a command or start a terminal. If the relationship is intentional, copy the command and run it from the indicated workspace root after reviewing the current diagnostic.
+For a BR-006 diagnostic, use the lightbulb action **Preview declaration** to inspect the suggested domain dependency. The preview does not edit files, execute a command or start a terminal. The action is available while the diagnostic still belongs to the active Boundra root for that file. If the relationship is intentional, copy the command and run it from the indicated workspace root after reviewing the current diagnostic.
 
 ## Contributing
 

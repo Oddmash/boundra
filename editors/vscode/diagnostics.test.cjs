@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { resolve, join, dirname } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { mkdtemp, writeFile, rm } = require("node:fs/promises");
+const { mkdir, mkdtemp, writeFile, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics, dependencyPreview } = require("./diagnostics.cjs");
 const { activate } = require("./extension.cjs");
@@ -125,32 +125,63 @@ test("dependency action previews only validated Boundra BR-006 declarations", ()
   ]) assert.equal(dependencyPreview(diagnostic), undefined);
 });
 
-test("preview code action validates current workspace and only copies on request", async () => {
+test("preview code action stays tied to the diagnostic workspace", { timeout: 10000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "boundra-preview-"));
+  const context = { subscriptions: [] };
   try {
+    const nested = join(root, "nested");
+    const config = join(nested, "boundra.config.json");
+    const launcher = join(root, "node_modules", "boundra", "bin", "boundra.mjs");
+    await mkdir(nested);
+    await mkdir(dirname(launcher), { recursive: true });
     await writeFile(join(root, "boundra.config.json"), "{}");
+    await writeFile(config, "{}");
+    const violation = {
+      file: "main.ts", line: 1, rule: "BR-006",
+      message: "domain 'billing' imports undeclared dependency 'order'",
+      suggestion: "declare the dependency",
+    };
+    await writeFile(launcher, `console.log(${JSON.stringify(JSON.stringify({ status: "failed", violations: [violation] }))});
+process.exitCode = 1;
+`);
     const disposable = () => ({dispose(){}});
     const event = () => disposable();
     const folder = {uri:{scheme:"file",fsPath:root}};
-    const uri = {scheme:"file",fsPath:join(root,"main.ts")};
+    const uri = {scheme:"file",fsPath:join(nested,"main.ts")};
     const commands = new Map();
     const copied = [];
     const lines = [];
     let provider;
+    let prompts = 0;
+    const collection = new Map();
+    let publish;
+    const published = new Promise(resolve => { publish = resolve; });
     const vscode = {
       workspace: {isTrusted:true,workspaceFolders:[], getWorkspaceFolder:()=>folder,
         createFileSystemWatcher:()=>({...disposable(),onDidChange:event,onDidCreate:event,onDidDelete:event}),
         onDidSaveTextDocument:event,onDidCreateFiles:event,onDidDeleteFiles:event,onDidRenameFiles:event,onDidChangeWorkspaceFolders:event},
       window: {createOutputChannel:()=>({...disposable(),appendLine:line=>lines.push(line),show(){}}),
-        onDidChangeActiveTextEditor:event,showInformationMessage:async()=>"Copy command"},
+        activeTextEditor:{document:{uri}},onDidChangeActiveTextEditor:event,
+        showInformationMessage:async()=>{prompts += 1; return "Copy command";}},
       commands:{registerCommand(name,handler){commands.set(name,handler);return disposable()}},
-      languages:{registerCodeActionsProvider(_selector, value){provider=value;return disposable()}},
+      languages:{
+        registerCodeActionsProvider(_selector, value){provider=value;return disposable()},
+        createDiagnosticCollection:()=>({
+          ...disposable(),
+          clear:()=>collection.clear(),
+          get:file=>collection.get(file.fsPath),
+          set(file, diagnostics){collection.set(file.fsPath, diagnostics); publish(diagnostics[0]);},
+        }),
+      },
+      Uri:{file: fsPath=>({scheme:"file",fsPath})},
+      Range:class {},
+      Diagnostic:class {constructor(range,message){this.range=range;this.message=message}},
+      DiagnosticSeverity:{Error:0},
       CodeActionKind:{QuickFix:"quickfix"}, CodeAction:class {constructor(title,kind){this.title=title;this.kind=kind}},
       env:{clipboard:{writeText:async value=>copied.push(value)}},
     };
-    const context = {subscriptions:[]};
     activate(context,vscode);
-    const diagnostic={source:"Boundra",code:"BR-006",message:"domain 'billing' imports undeclared dependency 'order'"};
+    const diagnostic = await published;
     const actions=provider.provideCodeActions({uri},null,{diagnostics:[diagnostic]});
     assert.equal(actions.length,1);
     assert.equal(actions[0].command.command,"boundra.previewDependency");
@@ -158,9 +189,19 @@ test("preview code action validates current workspace and only copies on request
     assert.deepEqual(copied,["pnpm exec boundra add-dependency billing/order"]);
     assert.match(lines[0],/Preview only/);
     assert.equal(provider.provideCodeActions({uri:{scheme:"file",fsPath:join(dirname(root),"outside.ts")}},null,{diagnostics:[diagnostic]}).length,0);
-    vscode.workspace.isTrusted=false;
-    await commands.get("boundra.previewDependency")(uri,diagnostic);
-    assert.equal(copied.length,1);
-    for(const item of context.subscriptions) item.dispose();
-  } finally {await rm(root,{recursive:true,force:true})}
+    const invoke = () => commands.get("boundra.previewDependency")(...actions[0].command.arguments);
+    vscode.workspace.isTrusted = false;
+    await invoke();
+    vscode.workspace.isTrusted = true;
+
+    await rm(config);
+    await invoke();
+    assert.equal(prompts, 1, "a stale action must not offer to preview in the parent");
+    assert.equal(lines.length, 2);
+    assert.equal(copied.length, 1);
+    assert.deepEqual(provider.provideCodeActions({uri},null,{diagnostics:[diagnostic]}), []);
+  } finally {
+    for (const item of context.subscriptions) item.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
 });
