@@ -70,9 +70,18 @@ if (toastHost) {
     if (!pre.hasAttribute('tabindex')) pre.tabIndex = 0;
     const action = document.createElement('div');
     action.className = 'copy-code-action';
-    action.dataset.omTheme = pre.classList.contains('astro-code') ? 'dark' : 'light';
+    action.dataset.omTheme = 'light';
     pre.before(shell);
-    shell.append(pre, action);
+    shell.append(pre);
+    const caption = panel?.querySelector('.om-code-block-header');
+    if (caption) {
+      caption.append(action);
+    } else {
+      const toolbar = document.createElement('div');
+      toolbar.className = 'om-code-block-header copy-code-toolbar';
+      toolbar.append(action);
+      shell.prepend(toolbar);
+    }
     actions.push(createPortal(createElement(CopyAction, { text: code.textContent ?? '' }), action, String(actions.length)));
   }
   createRoot(toastHost).render(createElement(ToastProvider, { dismissLabel: copy.dismiss }, actions));
