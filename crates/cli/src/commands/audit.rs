@@ -224,6 +224,12 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
                 report.meta.analyzed_domain_count,
                 report.domains.len()
             );
+            for domain in &report.domains {
+                println!(
+                    "  {}: {} scanned files",
+                    domain.name, domain.scanned_file_count
+                );
+            }
             for edge in report.edges {
                 println!(
                     "{} -> {} [{}]",

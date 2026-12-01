@@ -91,4 +91,24 @@ fn audit_reports_dependency_drift_without_changing_workspace() {
     let invalid = run(&["audit", "--format", "json", "--invalid"]);
     assert_eq!(invalid.status.code(), Some(2));
     assert!(serde_json::from_slice::<Value>(&invalid.stdout).is_ok());
+    assert!(
+        String::from_utf8_lossy(&run(&["audit", "--help"]).stdout).contains("--format text|json")
+    );
+    assert!(String::from_utf8_lossy(&run(&["completions", "bash"]).stdout).contains("audit"));
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"ignore":["domains/shipping/**"]}}"#,
+    )
+    .unwrap();
+    let report: Value = serde_json::from_slice(&run(&["audit", "--format=json"]).stdout).unwrap();
+    assert_eq!(report["domains"][2]["scanned_file_count"], 0);
+    assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("shipping: 0 scanned files"));
+    fs::write(root.join("broken.ts"), [0xff]).unwrap();
+    let scan_error = run(&["audit", "--format=json"]);
+    assert_eq!(scan_error.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&scan_error.stdout).contains("PROJECT-002"));
+    fs::write(root.join("boundra.config.json"), "{").unwrap();
+    let load_error = run(&["audit", "--format=json"]);
+    assert_eq!(load_error.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&load_error.stdout).contains("PROJECT-001"));
 }
