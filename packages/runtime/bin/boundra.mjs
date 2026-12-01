@@ -95,7 +95,11 @@ async function resolveNativeCli() {
     const extraction = process.platform === "win32"
       ? spawnSync("powershell", [
           "-NoProfile", "-NonInteractive", "-Command",
-          "Expand-Archive -LiteralPath $env:BOUNDRA_ARCHIVE_PATH -DestinationPath $env:BOUNDRA_ARCHIVE_DESTINATION -ErrorAction Stop",
+          [
+            "$ErrorActionPreference = 'Stop'",
+            "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory($env:BOUNDRA_ARCHIVE_PATH, $env:BOUNDRA_ARCHIVE_DESTINATION)",
+          ].join("; "),
         ], {
           stdio: "inherit",
           env: { ...process.env, BOUNDRA_ARCHIVE_PATH: archivePath, BOUNDRA_ARCHIVE_DESTINATION: staging },

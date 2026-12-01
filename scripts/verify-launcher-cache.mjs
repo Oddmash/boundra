@@ -61,8 +61,11 @@ export async function verifyLauncherCache({ binary, cleanRoom, launcher, version
     launch({ BOUNDRA_CACHE_DIR: join(fixture, "rejected"), BOUNDRA_TEST_DIGEST: "invalid" }),
     /checksum mismatch/,
   );
-  const results = await Promise.all(Array.from({ length: 6 }, () => launch()));
-  for (const { stdout } of results) assert.equal(stdout.trim(), `boundra ${version}`);
+  const results = await Promise.allSettled(Array.from({ length: 6 }, () => launch()));
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+    assert.equal(result.value.stdout.trim(), `boundra ${version}`);
+  }
   assert.deepEqual(await readdir(join(cache, version)), [directory]);
   assert.deepEqual(await readdir(join(cache, version, directory)), [basename(binary)]);
   const { stdout } = await launch({ BOUNDRA_TEST_OFFLINE: "1" });
