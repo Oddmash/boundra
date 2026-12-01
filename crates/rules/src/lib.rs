@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use boundra_core::{
     normalize_workspace_path as normalize_path, CheckBoundariesConfig, DomainManifest,
@@ -48,7 +48,27 @@ pub fn check_boundaries_with_config(
     let mut violations = Vec::new();
     let domain_index = DomainRootIndex::new(&context.domain_roots);
 
+    let exceptions: BTreeSet<_> = config
+        .additional_rule_exceptions
+        .iter()
+        .map(|entry| {
+            (
+                entry.rule.as_str(),
+                entry.source_file.as_str(),
+                entry.import_path.as_str(),
+            )
+        })
+        .collect();
+
     for record in imports {
+        let enabled = |rule: RuleCode| {
+            config.additional_rules.iter().any(|id| id == rule.as_str())
+                && !exceptions.contains(&(
+                    rule.as_str(),
+                    record.source_file.as_str(),
+                    record.import_path.as_str(),
+                ))
+        };
         let (source_domain, source_layer) =
             parse_domain_path_with_context(&record.source_file, context, &domain_index)
                 .unwrap_or((String::new(), Layer::Unknown));
@@ -97,6 +117,52 @@ pub fn check_boundaries_with_config(
                 message: format!("domain '{source_domain}' is prohibited from importing '{target_domain}' by domain policy"),
                 suggestion: "remove the prohibited import or revise the approved domain restriction".to_string(),
             });
+        }
+
+        let additional_violation = |rule, message: &str, suggestion: &str| Violation {
+            rule,
+            file: record.source_file.clone(),
+            line: record.line,
+            import_path: record.import_path.clone(),
+            message: message.to_string(),
+            suggestion: suggestion.to_string(),
+        };
+        if enabled(RuleCode::Br008)
+            && !source_domain.is_empty()
+            && target_domain.is_empty()
+            && !is_within_path(&target, &context.packages_path)
+            && is_workspace_app_path(&target, context)
+        {
+            violations.push(additional_violation(
+                RuleCode::Br008,
+                "domains cannot import the application composition layer",
+                "move reusable logic to an owning domain or workspace package",
+            ));
+        }
+        if enabled(RuleCode::Br009)
+            && matches!(
+                source_layer,
+                Layer::Client | Layer::Server | Layer::Shared | Layer::Mcp
+            )
+            && target_layer == Layer::Tests
+        {
+            violations.push(additional_violation(
+                RuleCode::Br009,
+                "domain implementation cannot import domain tests",
+                "move reusable implementation into its owning layer",
+            ));
+        }
+        if enabled(RuleCode::Br010)
+            && source_domain.is_empty()
+            && !target_domain.is_empty()
+            && is_within_path(&record.source_file, &context.packages_path)
+            && !is_public_api_path(&target_domain, &target, context)
+        {
+            violations.push(additional_violation(
+                RuleCode::Br010,
+                "workspace packages cannot import a domain's internal path",
+                "use the target domain's declared public API",
+            ));
         }
 
         match (source_layer, target_layer) {
@@ -482,6 +548,62 @@ mod tests {
     use super::*;
     use boundra_core::{CheckBoundariesConfig, DomainManifest, PublicApi};
     use boundra_parser::ImportRecord;
+
+    #[test]
+    fn additional_rules_are_opt_in_and_preserve_allowed_imports() {
+        let context = BoundaryContext::default();
+        let record = |file: &str, dir: &str, import: &str| ImportRecord {
+            source_file: file.into(),
+            source_dir: dir.into(),
+            line: 1,
+            import_path: import.into(),
+        };
+        let imports = vec![
+            record(
+                "domains/order/server/checkout.ts",
+                "domains/order/server",
+                "../../../apps/web/main",
+            ),
+            record(
+                "domains/order/server/checkout.ts",
+                "domains/order/server",
+                "../tests/fixture",
+            ),
+            record(
+                "packages/util/index.ts",
+                "packages/util",
+                "../../domains/order/server/private",
+            ),
+        ];
+        assert!(check_boundaries_with_context(&imports, &context).is_empty());
+        let config = CheckBoundariesConfig {
+            additional_rules: vec!["BR-008".into(), "BR-009".into(), "BR-010".into()],
+            ..CheckBoundariesConfig::default()
+        };
+        let violations = check_boundaries_with_config(&imports, &context, &config);
+        assert_eq!(
+            violations.iter().map(|v| v.rule).collect::<Vec<_>>(),
+            vec![RuleCode::Br008, RuleCode::Br009, RuleCode::Br010]
+        );
+        let allowed = vec![
+            record(
+                "domains/order/server/checkout.ts",
+                "domains/order/server",
+                "../../../packages/util/index",
+            ),
+            record(
+                "domains/order/tests/fixture.ts",
+                "domains/order/tests",
+                "../server/checkout",
+            ),
+            record(
+                "packages/util/index.ts",
+                "packages/util",
+                "../../domains/order/shared/public",
+            ),
+        ];
+        assert!(check_boundaries_with_config(&allowed, &context, &config).is_empty());
+    }
 
     #[test]
     fn detects_br_001() {

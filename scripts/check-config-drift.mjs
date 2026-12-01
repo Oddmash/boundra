@@ -28,6 +28,7 @@ const rustConfigStructs = new Set([
   "RawCapabilityConfig",
   "RawBoundaryPolicyConfig",
   "RawLayerCapabilityPolicy",
+  "RawRuleException",
 ]);
 
 function snakeToCamel(value) {
@@ -59,6 +60,7 @@ function classifyRustType(typeText) {
     return { kind: "object", reference: normalized };
   }
   if (normalized === "String") return { kind: "string" };
+  if (normalized === "Vec<RawRuleException>") return { kind: "object[]", reference: "RawRuleException" };
   if (normalized === "Vec<String>") return { kind: "string[]" };
   if (normalized === "BTreeMap<String,Vec<String>>") {
     return { kind: "record<string,string[]>" };
@@ -74,8 +76,14 @@ function rustFields(structName) {
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
+    if (structName === "RawCheckBoundariesConfig" && [
+      '#[serde(default, deserialize_with = "deserialize_additional_rules")]',
+      '#[serde(default, deserialize_with = "deserialize_additional_rule_exceptions")]',
+    ].includes(line)) continue;
 
-    const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*Option<(.+)>,$/);
+    const match = structName === "RawRuleException"
+      ? line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(String),$/)
+      : line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*Option<(.+)>,$/);
     if (!match) {
       throw new Error(
         `Rust config field must remain optional and use Option<T>: ${structName}.${line}`,
@@ -96,8 +104,8 @@ function collectRustShape(structName, prefix = "", output = new Map()) {
     const fieldPath = prefix ? `${prefix}.${field.name}` : field.name;
     output.set(fieldPath, field.type.kind);
 
-    if (field.type.kind === "object") {
-      collectRustShape(field.type.reference, fieldPath, output);
+    if (field.type.kind === "object" || field.type.kind === "object[]") {
+      collectRustShape(field.type.reference, fieldPath + (field.type.kind === "object[]" ? "[]" : ""), output);
     }
   }
 
@@ -128,6 +136,7 @@ function classifyTypescriptType(node) {
   if (ts.isArrayTypeNode(node)) {
     const element = classifyTypescriptType(node.elementType);
     if (element.kind === "string") return { kind: "string[]" };
+    if (element.kind === "object" && element.reference === "BoundraRuleException") return { kind: "object[]", reference: element.reference };
     throw new Error(`Unsupported TypeScript config array type: ${node.getText(typescriptSource)}`);
   }
 
@@ -174,7 +183,7 @@ function collectTypescriptShape(interfaceName, prefix = "", output = new Map()) 
 
   for (const member of declaration.members) {
     if (!ts.isPropertySignature(member)) continue;
-    if (!member.questionToken) {
+    if (Boolean(member.questionToken) === (interfaceName === "BoundraRuleException")) {
       throw new Error(
         `TypeScript config field must remain optional: ${interfaceName}.${propertyName(member, interfaceName)}`,
       );
@@ -188,8 +197,8 @@ function collectTypescriptShape(interfaceName, prefix = "", output = new Map()) 
     const type = classifyTypescriptType(member.type);
     output.set(fieldPath, type.kind);
 
-    if (type.kind === "object") {
-      collectTypescriptShape(type.reference, fieldPath, output);
+    if (type.kind === "object" || type.kind === "object[]") {
+      collectTypescriptShape(type.reference, fieldPath + (type.kind === "object[]" ? "[]" : ""), output);
     }
   }
 

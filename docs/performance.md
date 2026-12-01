@@ -9,17 +9,23 @@ informal observations from small examples.
 cargo build --release -p boundra-cli
 pnpm benchmark:boundaries
 pnpm benchmark:boundaries:large
+node scripts/benchmark-boundaries.mjs --files 50000 --domains 100 --iterations 5
+node scripts/benchmark-boundaries.mjs --files 100000 --domains 100 --iterations 5
 ```
 
-The benchmark creates a temporary app with 1,000 or 10,000 TypeScript source
-files. Every file imports a declared domain public API, so the run measures
-project loading, import scanning, alias resolution, and boundary evaluation
-without producing violations.
+The default one-domain fixture preserves the existing app-only workload. Set
+`--domains` above one to distribute generated files across application and domain
+shared layers, with declared cross-domain dependencies. The fixture exercises
+manifest loading, import scanning, alias resolution, domain indexing and rule
+evaluation. `--files` counts generated consumer modules; each domain contributes
+one additional public source file. The benchmark rejects unexpected coverage,
+nonzero exit codes, or diagnostics. Fixture creation is excluded from timings.
 
 Reported values:
 
 - first-run wall time (`cold_ms`)
-- median subsequent wall time (`warm_median_ms`)
+- median subsequent wall time (`warm_median_ms`), averaging the middle two samples for an even count
+- individual elapsed samples (`samples_ms`), domain count and actual scanned file count
 - maximum observed resident set size (`max_rss_mb`) where `/usr/bin/time`
   exposes it
 - operating system, architecture, Node version, file count, and iterations
@@ -58,3 +64,7 @@ Local baseline captured on 2026-07-03 (`darwin-arm64`, Node 24.14.0):
 Run the benchmark again on each release candidate and record materially changed
 results in the matching release note. Do not compare different hardware as if
 the results were equivalent. Linux CI reports peak RSS through `/usr/bin/time`.
+
+For environments that cannot read process resource usage, pass `--no-rss` to
+measure wall time without invoking `/usr/bin/time`. RSS is then reported as
+null; do not use this mode for memory regression comparisons.

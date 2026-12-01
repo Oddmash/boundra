@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::commands::add_dependency::AddDependencyOptions;
+use crate::commands::audit::AuditOptions;
 use crate::commands::baseline::{BaselineAction, BaselineOptions};
 use crate::commands::changed::ChangedOptions;
 use crate::commands::check_boundaries::CheckBoundariesOptions;
@@ -19,6 +20,7 @@ use crate::util::is_kebab_case;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     AddDependency(AddDependencyOptions),
+    Audit(AuditOptions),
     Baseline(BaselineOptions),
     Changed(ChangedOptions),
     CheckBoundaries(CheckBoundariesOptions),
@@ -64,6 +66,7 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
             Ok(Command::Generate(options))
         }
         "init" => Ok(Command::Init(parse_init_options(&args[1..])?)),
+        "audit" => Ok(Command::Audit(parse_audit_options(&args[1..])?)),
         "doctor" => Ok(Command::Doctor(parse_doctor_options(&args[1..])?)),
         "explain" => Ok(Command::Explain(parse_explain_options(&args[1..])?)),
         "impact" => Ok(Command::Impact(parse_impact_options(&args[1..])?)),
@@ -83,6 +86,48 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
         "--version" | "-V" => Ok(Command::Version),
         _ => Err(format!("unknown command: {command}")),
     }
+}
+
+fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
+    let mut options = AuditOptions {
+        file_cycles: false,
+        root: PathBuf::from("."),
+        format: OutputFormat::Text,
+    };
+    let mut index = 0;
+    while index < args.len() {
+        let argument = &args[index];
+        if argument == "--file-cycles" {
+            options.file_cycles = true;
+            index += 1;
+            continue;
+        }
+        let (key, value) = match argument.split_once('=') {
+            Some(pair) => pair,
+            None => {
+                if !matches!(argument.as_str(), "--root" | "--format") {
+                    return Err(format!("unknown option: {argument}"));
+                }
+                index += 1;
+                (
+                    argument.as_str(),
+                    args.get(index)
+                        .map(String::as_str)
+                        .ok_or_else(|| format!("missing value for {argument}"))?,
+                )
+            }
+        };
+        if value.is_empty() || value.starts_with("--") {
+            return Err(format!("missing value for {key}"));
+        }
+        match key {
+            "--root" => options.root = PathBuf::from(value),
+            "--format" => options.format = parse_output_format(value)?,
+            _ => return Err(format!("unknown option: {key}")),
+        }
+        index += 1;
+    }
+    Ok(options)
 }
 
 fn parse_doctor_options(args: &[String]) -> Result<DoctorOptions, String> {

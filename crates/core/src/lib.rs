@@ -26,6 +26,9 @@ pub enum RuleCode {
     Br005,
     Br006,
     Br007,
+    Br008,
+    Br009,
+    Br010,
 }
 
 impl RuleCode {
@@ -38,6 +41,9 @@ impl RuleCode {
             Self::Br005 => "BR-005",
             Self::Br006 => "BR-006",
             Self::Br007 => "BR-007",
+            Self::Br008 => "BR-008",
+            Self::Br009 => "BR-009",
+            Self::Br010 => "BR-010",
         }
     }
 }
@@ -179,6 +185,16 @@ pub struct CheckBoundariesConfig {
     pub capabilities: CapabilityConfig,
     pub policy: BoundaryPolicyConfig,
     pub deny_domain_dependencies: BTreeMap<String, Vec<String>>,
+    pub additional_rules: Vec<String>,
+    pub additional_rule_exceptions: Vec<RuleException>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleException {
+    pub rule: String,
+    pub source_file: String,
+    pub import_path: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,6 +272,8 @@ impl Default for CheckBoundariesConfig {
             capabilities: CapabilityConfig::default(),
             policy: BoundaryPolicyConfig::default(),
             deny_domain_dependencies: BTreeMap::new(),
+            additional_rules: Vec::new(),
+            additional_rule_exceptions: Vec::new(),
         }
     }
 }
@@ -382,6 +400,35 @@ fn validate_config(root: &Path, config: &BoundraConfig) -> io::Result<()> {
         return invalid_data("checkBoundaries.includeExtensions must not be empty");
     }
 
+    let mut additional = std::collections::BTreeSet::new();
+    for rule in &config.check_boundaries.additional_rules {
+        if !matches!(rule.as_str(), "BR-008" | "BR-009" | "BR-010") || !additional.insert(rule) {
+            return invalid_data(format!(
+                "checkBoundaries.additionalRules: unknown or duplicate rule '{rule}'"
+            ));
+        }
+    }
+
+    let mut exceptions = std::collections::BTreeSet::new();
+    for exception in &config.check_boundaries.additional_rule_exceptions {
+        let valid_file = !exception.source_file.contains(['\\', ':', '*', '?', '\0'])
+            && exception
+                .source_file
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..");
+        if !additional.contains(&exception.rule)
+            || !valid_file
+            || exception.import_path.trim().is_empty()
+            || exception.reason.trim().is_empty()
+            || !exceptions.insert((
+                &exception.rule,
+                &exception.source_file,
+                &exception.import_path,
+            ))
+        {
+            return invalid_data("checkBoundaries.additionalRuleExceptions: expected unique enabled rule, normalized sourceFile, importPath and reason");
+        }
+    }
     validate_capability_config(&config.check_boundaries.capabilities)?;
     validate_capability_names(
         "checkBoundaries.policy.shared.denyCapabilities",
@@ -984,6 +1031,20 @@ impl RawBoundraConfig {
         }
 
         if let Some(check_boundaries) = self.check_boundaries {
+            if let Some(exceptions) = check_boundaries.additional_rule_exceptions {
+                config.check_boundaries.additional_rule_exceptions = exceptions
+                    .into_iter()
+                    .map(|entry| RuleException {
+                        rule: entry.rule,
+                        source_file: entry.source_file,
+                        import_path: entry.import_path,
+                        reason: entry.reason,
+                    })
+                    .collect();
+            }
+            if let Some(additional_rules) = check_boundaries.additional_rules {
+                config.check_boundaries.additional_rules = additional_rules;
+            }
             if let Some(deny_domain_dependencies) = check_boundaries.deny_domain_dependencies {
                 config.check_boundaries.deny_domain_dependencies = deny_domain_dependencies;
             }
@@ -1054,6 +1115,65 @@ struct RawCheckBoundariesConfig {
     capabilities: Option<RawCapabilityConfig>,
     policy: Option<RawBoundaryPolicyConfig>,
     deny_domain_dependencies: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(default, deserialize_with = "deserialize_additional_rules")]
+    additional_rules: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "deserialize_additional_rule_exceptions")]
+    additional_rule_exceptions: Option<Vec<RawRuleException>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawRuleException {
+    rule: String,
+    source_file: String,
+    import_path: String,
+    reason: String,
+}
+
+fn deserialize_additional_rule_exceptions<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<RawRuleException>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    struct ObjectEntry(
+        #[serde(deserialize_with = "deserialize_exception_object")] RawRuleException,
+    );
+
+    fn deserialize_exception_object<'de, D>(deserializer: D) -> Result<RawRuleException, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct ObjectVisitor;
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = RawRuleException;
+            fn expecting(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("an exception object")
+            }
+            fn visit_map<M>(self, map: M) -> Result<Self::Value, M::Error>
+            where
+                M: serde::de::MapAccess<'de>,
+            {
+                RawRuleException::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        deserializer.deserialize_map(ObjectVisitor)
+    }
+    Vec::<ObjectEntry>::deserialize(deserializer).map(|entries| Some(entries.into_iter().map(|entry| entry.0).collect())).map_err(|err| serde::de::Error::custom(format!("checkBoundaries.additionalRuleExceptions must be an array of complete exceptions: {err}")))
+}
+
+fn deserialize_additional_rules<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<String>::deserialize(deserializer)
+        .map(Some)
+        .map_err(|err| {
+            serde::de::Error::custom(format!(
+                "checkBoundaries.additionalRules must be an array of strings: {err}"
+            ))
+        })
 }
 
 #[derive(Debug, Default, Deserialize)]
