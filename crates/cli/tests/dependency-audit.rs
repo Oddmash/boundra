@@ -170,3 +170,62 @@ fn audit_file_cycles_is_optional_and_reports_source_evidence() {
         ])
     );
 }
+
+#[test]
+fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(std::env::temp_dir().join(format!(
+        "boundra-excluded-cycle-{}-{id}",
+        std::process::id()
+    )));
+    let root = &workspace.0;
+    fs::create_dir_all(root.join("domains")).unwrap();
+    fs::create_dir_all(root.join("src/b")).unwrap();
+    fs::write(root.join("src/a.ts"), "import './b';\n").unwrap();
+    fs::write(root.join("src/b.ts"), "export {};\n").unwrap();
+    fs::write(root.join("src/b/index.ts"), "import '../a';\n").unwrap();
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"ignore":["src/b.ts"]}}"#,
+    )
+    .unwrap();
+
+    let audit = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["audit", "--file-cycles", "--format=json", "--root"])
+            .arg(root)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let report = audit();
+    assert_eq!(report["file_cycles"]["groups"], serde_json::json!([]));
+    assert_eq!(report["file_cycles"]["resolved_import_count"], 1);
+    assert_eq!(
+        report["file_cycles"]["unresolved_or_external_import_count"],
+        1
+    );
+
+    fs::remove_file(root.join("src/b.ts")).unwrap();
+    let report = audit();
+    assert_eq!(
+        report["file_cycles"]["groups"][0]["files"],
+        serde_json::json!(["src/a.ts", "src/b/index.ts"])
+    );
+
+    fs::write(root.join("src/b/index.ts"), "import '../../../src/a';\n").unwrap();
+    let report = audit();
+    assert_eq!(report["file_cycles"]["groups"], serde_json::json!([]));
+    assert_eq!(
+        report["file_cycles"]["unresolved_or_external_import_count"],
+        1
+    );
+}

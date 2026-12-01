@@ -221,6 +221,7 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
             &scan,
             &context,
             &scan_options.include_extensions,
+            &options.root,
         ));
     }
     match options.format {
