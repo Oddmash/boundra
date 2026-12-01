@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { verifyLauncherCache } from "./verify-launcher-cache.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const offline = process.argv.includes("--offline");
@@ -224,6 +225,12 @@ await assert.rejects(
   if (packedPackage.bin?.boundra !== "./bin/boundra.mjs") {
     throw new Error("clean-room package is missing the native CLI launcher");
   }
+  await verifyLauncherCache({
+    binary,
+    cleanRoom,
+    version: packedPackage.version,
+    launcher: join(project, "node_modules/boundra", packedPackage.bin.boundra),
+  });
 
   if (packedPackage.exports?.["."]?.import !== "./dist/index.js") {
     throw new Error("clean-room project did not install the compiled runtime export");
