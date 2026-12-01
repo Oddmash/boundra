@@ -1753,6 +1753,15 @@ fn add_dependency_updates_manifest_idempotently() {
         Some(0)
     );
 
+    let manifest_path = root.join("domains/billing/domain.json");
+    let original = fs::read(&manifest_path).unwrap();
+    let preview = run_boundra(&root, &["add-dependency", "billing/order", "--dry-run"]);
+    assert!(preview.status.success());
+    let plan = String::from_utf8(preview.stdout).unwrap();
+    assert!(plan.contains("before dependsOn: []"));
+    assert!(plan.contains(r#"after dependsOn:  ["order"]"#));
+    assert_eq!(fs::read(&manifest_path).unwrap(), original);
+
     let first = run_boundra(&root, &["add-dependency", "billing/order"]);
     let second = run_boundra(&root, &["add-dependency", "billing/order"]);
     let second_stdout = String::from_utf8_lossy(&second.stdout);
@@ -1806,6 +1815,10 @@ fn add_dependency_rejects_an_edge_that_would_create_a_cycle() {
             .code(),
         Some(0)
     );
+
+    let preview = run_boundra(&root, &["add-dependency", "billing/order", "--dry-run"]);
+    assert_eq!(preview.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&preview.stderr).contains("DEPENDENCY-003"));
 
     let output = run_boundra(&root, &["add-dependency", "billing/order"]);
     let stderr = String::from_utf8_lossy(&output.stderr);
