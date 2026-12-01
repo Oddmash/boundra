@@ -82,3 +82,17 @@ The returned controller supports:
 
 Boundary editor navigation is optional. Vite configures it automatically;
 other hosts can pass `openInEditor(location)` when creating the view.
+
+## Interaction and accessibility
+
+The modal keeps the selected diagnostic when a matching report is refreshed. Use
+Tab and Shift+Tab to move between controls, Left/Right to switch diagnostic
+sources, Up/Down to browse diagnostics, and Home/End to jump to either end.
+Escape dismisses the current source; the other source remains visible if it has
+active diagnostics. When all diagnostics are cleared or the view is disposed,
+background scrolling and prior focus are restored. The view honors reduced
+motion and provides status feedback for copy and editor actions.
+
+Use one controller per browser document. Modern browsers with native modal
+dialog support are required. The view remains framework-neutral and does not
+require a React or Vue dependency.
