@@ -270,4 +270,4 @@ Boundra 프로젝트 모델에 영향을 미치는 것은 `compilerOptions.paths
 
 `additionalRuleExceptions`는 활성화된 추가 규칙의 `rule`, 정확한 `sourceFile`, `importPath`, 비어 있지 않은 `reason`을 지정합니다. 중복, 비정상 경로 및 기본 규칙 예외는 거부합니다.
 
-`additionalRuleSeverity`는 활성화된 추가 규칙의 심각도를 `error` 또는 `warning`으로 설정합니다. 기본값은 `error`입니다.
+`additionalRuleSeverity`는 활성화된 추가 규칙의 심각도를 `error` 또는 `warning`으로 설정합니다. 기본값은 `error`입니다. 기본 경계 규칙의 ID와 `additionalRules`에서 활성화하지 않은 추가 규칙의 ID는 설정에 사용할 수 없습니다.
