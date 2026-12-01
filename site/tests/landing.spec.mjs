@@ -132,6 +132,24 @@ test("documentation images resolve to published docs assets", async ({
   ).toBe(true);
 });
 
+test("the documentation CTA keeps its dark-theme foreground in every locale", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  for (const locale of ["", "ko/", "ja/", "zh-cn/"]) {
+    await page.goto(`./${locale}`);
+    const primary = page.locator(".hero .primary");
+    const documentation = page.locator(".hero .secondary");
+    await expect(documentation).toHaveCSS("color", "rgb(244, 242, 237)");
+    await primary.focus();
+    await page.keyboard.press("Tab");
+    await expect(documentation).toBeFocused();
+    await expect(documentation).toHaveCSS("color", "rgb(244, 242, 237)");
+    await documentation.hover();
+    await expect(documentation).toHaveCSS("color", "rgb(244, 242, 237)");
+    await documentation.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/docs/${locale}$`));
+  }
+});
+
 for (const width of [1440, 768, 390, 320]) {
   test(`landing and documentation at ${width}px`, async ({
     page,
