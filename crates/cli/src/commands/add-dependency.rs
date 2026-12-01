@@ -12,6 +12,7 @@ pub(crate) struct AddDependencyOptions {
     pub(crate) domain: String,
     pub(crate) dependency: String,
     pub(crate) root: PathBuf,
+    pub(crate) dry_run: bool,
 }
 
 pub(crate) fn run(options: &AddDependencyOptions) -> i32 {
@@ -77,7 +78,15 @@ pub(crate) fn run(options: &AddDependencyOptions) -> i32 {
         .domain_root(&options.domain)
         .expect("domain root exists for every loaded domain")
         .join(&project.config.domain.manifest_file);
-    let changed = match append_dependency(&manifest_path, &options.dependency) {
+    let update = prepare_dependency(&manifest_path, &options.dependency).and_then(|content| {
+        if let Some(content) = &content {
+            if !options.dry_run {
+                fs::write(&manifest_path, content)?;
+            }
+        }
+        Ok(content.is_some())
+    });
+    let changed = match update {
         Ok(changed) => changed,
         Err(err) => {
             print_error(
@@ -93,6 +102,14 @@ pub(crate) fn run(options: &AddDependencyOptions) -> i32 {
         }
     };
 
+    if options.dry_run {
+        let before = &project.domains[&options.domain].depends_on;
+        let after = &proposed_domains[&options.domain].depends_on;
+        println!("add-dependency: dry run ({})", display_path(&manifest_path));
+        println!("  before dependsOn: {}", serde_json::json!(before));
+        println!("  after dependsOn:  {}", serde_json::json!(after));
+        return 0;
+    }
     let state = if changed { "added" } else { "already declared" };
     println!(
         "add-dependency: OK ({} -> {}, {state})",
@@ -118,7 +135,10 @@ fn print_unknown_domain(
     );
 }
 
-fn append_dependency(manifest_path: &std::path::Path, dependency: &str) -> std::io::Result<bool> {
+fn prepare_dependency(
+    manifest_path: &std::path::Path,
+    dependency: &str,
+) -> std::io::Result<Option<String>> {
     let content = fs::read_to_string(manifest_path)?;
     let mut manifest: Value = serde_json::from_str(&content).map_err(|err| {
         std::io::Error::new(
@@ -146,11 +166,10 @@ fn append_dependency(manifest_path: &std::path::Path, dependency: &str) -> std::
         .iter()
         .any(|value| value.as_str() == Some(dependency))
     {
-        return Ok(false);
+        return Ok(None);
     }
 
     dependencies.push(Value::String(dependency.to_string()));
     let output = serde_json::to_string_pretty(&manifest).expect("failed to serialize manifest");
-    fs::write(manifest_path, format!("{output}\n"))?;
-    Ok(true)
+    Ok(Some(format!("{output}\n")))
 }

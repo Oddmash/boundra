@@ -509,11 +509,17 @@ fn parse_add_dependency_options(args: &[String]) -> Result<AddDependencyOptions,
         domain,
         dependency,
         root: PathBuf::from("."),
+        dry_run: false,
     };
     let mut index = 1;
 
     while index < args.len() {
         let arg = &args[index];
+        if arg == "--dry-run" {
+            options.dry_run = true;
+            index += 1;
+            continue;
+        }
         if arg == "--root" {
             let Some(value) = args.get(index + 1) else {
                 return Err("missing value for --root".to_string());
