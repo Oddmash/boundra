@@ -110,6 +110,19 @@ export function createBoundraErrorView(
         event.preventDefault();
         dismiss();
       });
+      root.addEventListener("keydown", (event) => {
+        if (event.key !== "Tab" || !root) return;
+        const buttons = [...root.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (event.shiftKey && document.activeElement === first && last) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last && first) {
+          event.preventDefault();
+          first.focus();
+        }
+      });
       target.append(root);
     }
     renderOverlay({

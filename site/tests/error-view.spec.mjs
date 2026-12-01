@@ -49,7 +49,9 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await page.evaluate(() => window.refreshRuntime());
   await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await expect(dialog.getByRole("button", { name: "Copy report" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
   await page.evaluate(() => document.querySelector("#trigger").focus());
   await expect(page.locator("#trigger")).not.toBeFocused();
   await page.keyboard.press("Escape");
