@@ -184,7 +184,7 @@ pub(crate) fn graph_format_name(format: GraphFormat) -> &'static str {
     }
 }
 
-fn escape_html(value: &str) -> String {
+pub(super) fn escape_html(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")

@@ -313,3 +313,13 @@ separated by the existing parser; this is source dependency evidence, not a
 runtime cycle diagnosis. The group algorithm is iterative and linear in the
 number of graph vertices and edges after resolution and ordering. Findings are
 read-only; the exit code and normal audit output are unchanged.
+
+### Offline dependency report
+
+Save a standalone report with `boundra audit --format html --file-cycles > audit.html`.
+Open the file in a browser to search domain names, filter relationship kinds, and
+expand a relationship to see source evidence. Domain coverage shows files scanned
+and observed incoming/outgoing relationship counts. The optional cycle section
+reports ambiguous and unresolved or external file imports separately from domain
+relationships. No network connection is needed. Text and JSON remain available
+for terminal and automation workflows.

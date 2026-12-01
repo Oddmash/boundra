@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::commands::add_dependency::AddDependencyOptions;
-use crate::commands::audit::AuditOptions;
+use crate::commands::audit::{AuditFormat, AuditOptions};
 use crate::commands::baseline::{BaselineAction, BaselineOptions};
 use crate::commands::changed::ChangedOptions;
 use crate::commands::check_boundaries::CheckBoundariesOptions;
@@ -92,7 +92,7 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     let mut options = AuditOptions {
         file_cycles: false,
         root: PathBuf::from("."),
-        format: OutputFormat::Text,
+        format: AuditFormat::Text,
     };
     let mut index = 0;
     while index < args.len() {
@@ -122,7 +122,15 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
         }
         match key {
             "--root" => options.root = PathBuf::from(value),
-            "--format" => options.format = parse_output_format(value)?,
+            "--format" => {
+                options.format = match value {
+                    "html" => AuditFormat::Html,
+                    _ => match parse_output_format(value)? {
+                        OutputFormat::Text => AuditFormat::Text,
+                        OutputFormat::Json => AuditFormat::Json,
+                    },
+                };
+            }
             _ => return Err(format!("unknown option: {key}")),
         }
         index += 1;
