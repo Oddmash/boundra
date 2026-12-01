@@ -20,7 +20,9 @@ export function installBoundraDevOverlay() {
   const view = createBoundraErrorView({
     openInEditor(location) {
       return fetch(`/__open-in-editor?file=${encodeURIComponent(location)}`)
-        .then(() => undefined);
+        .then((response) => {
+          if (!response.ok) throw new Error("Editor could not be opened");
+        });
     },
   });
 

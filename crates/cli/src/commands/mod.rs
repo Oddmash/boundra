@@ -1,5 +1,6 @@
 #[path = "add-dependency.rs"]
 pub mod add_dependency;
+pub mod audit;
 pub mod baseline;
 pub mod changed;
 #[path = "check-boundaries.rs"]

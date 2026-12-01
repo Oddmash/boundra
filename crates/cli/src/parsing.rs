@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::commands::add_dependency::AddDependencyOptions;
+use crate::commands::audit::AuditOptions;
 use crate::commands::baseline::{BaselineAction, BaselineOptions};
 use crate::commands::changed::ChangedOptions;
 use crate::commands::check_boundaries::CheckBoundariesOptions;
@@ -19,6 +20,7 @@ use crate::util::is_kebab_case;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     AddDependency(AddDependencyOptions),
+    Audit(AuditOptions),
     Baseline(BaselineOptions),
     Changed(ChangedOptions),
     CheckBoundaries(CheckBoundariesOptions),
@@ -64,6 +66,7 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
             Ok(Command::Generate(options))
         }
         "init" => Ok(Command::Init(parse_init_options(&args[1..])?)),
+        "audit" => Ok(Command::Audit(parse_audit_options(&args[1..])?)),
         "doctor" => Ok(Command::Doctor(parse_doctor_options(&args[1..])?)),
         "explain" => Ok(Command::Explain(parse_explain_options(&args[1..])?)),
         "impact" => Ok(Command::Impact(parse_impact_options(&args[1..])?)),
@@ -83,6 +86,14 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
         "--version" | "-V" => Ok(Command::Version),
         _ => Err(format!("unknown command: {command}")),
     }
+}
+
+fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
+    let options = parse_doctor_options(args)?;
+    Ok(AuditOptions {
+        root: options.root.unwrap_or_else(|| PathBuf::from(".")),
+        format: options.format,
+    })
 }
 
 fn parse_doctor_options(args: &[String]) -> Result<DoctorOptions, String> {

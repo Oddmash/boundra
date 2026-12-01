@@ -23,6 +23,7 @@ const noRss = process.argv.includes("--no-rss");
 if ([files, iterations, domains].some((value) => !Number.isSafeInteger(value) || value < 1)) {
   throw new Error("--files, --iterations and --domains must be positive integers");
 }
+if (domains > 1 && files < 2) throw new Error("multi-domain benchmarks require at least two consumer modules");
 if ([maxMs, maxRssMb].some((value) => !Number.isFinite(value) || value < 0)) {
   throw new Error("benchmark limits must be finite nonnegative numbers");
 }
@@ -62,9 +63,13 @@ async function createFixture() {
   }
 
   const pending = [];
+  let appModuleCount = 0;
+  let crossDomainModuleCount = 0;
   for (let index = 0; index < files; index += 1) {
     const domainIndex = index % domains;
-    const isApp = domains === 1 || Math.floor(index / domains) % 4 === 0;
+    const isApp = domains === 1 || index === 0 || (index >= domains && Math.floor(index / domains) % 4 === 0);
+    if (isApp) appModuleCount += 1;
+    else if (domainIndex > 0) crossDomainModuleCount += 1;
     const target = domainName(isApp ? domainIndex : Math.max(0, domainIndex - 1));
     const directory = isApp
       ? join(root, "apps/web/src", String(Math.floor(index / 100)))
@@ -79,6 +84,10 @@ async function createFixture() {
     if (pending.length === 250) await Promise.all(pending.splice(0));
   }
   await Promise.all(pending);
+  if (domains > 1 && (!appModuleCount || !crossDomainModuleCount)) {
+    throw new Error("multi-domain benchmark fixture must include app and cross-domain consumers");
+  }
+  return { app_module_count: appModuleCount, cross_domain_module_count: crossDomainModuleCount };
 }
 
 function parseRss(stderr) {
@@ -118,7 +127,7 @@ function runOnce() {
 }
 
 try {
-  await createFixture();
+  const workload = await createFixture();
   const runs = Array.from({ length: iterations }, runOnce);
   const warm = runs.slice(1).map((run) => run.durationMs).sort((a, b) => a - b);
   const middle = Math.floor(warm.length / 2);
@@ -130,6 +139,7 @@ try {
     files,
     domains,
     scanned_file_count: runs[0].scannedFiles,
+    ...workload,
     iterations,
     samples_ms: runs.map((run) => Number(run.durationMs.toFixed(2))),
     cold_ms: Number(runs[0].durationMs.toFixed(2)),
