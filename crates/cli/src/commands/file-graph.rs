@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
+use std::path::{Component, Path};
 
 use boundra_core::normalize_workspace_path;
 use boundra_parser::ImportScanReport;
@@ -39,27 +41,39 @@ enum Resolution {
     Unresolved,
 }
 
-fn resolve_scanned(path: &str, files: &BTreeMap<&str, usize>, extensions: &[String]) -> Resolution {
+fn resolve_scanned(
+    path: &str,
+    files: &BTreeMap<&str, usize>,
+    extensions: &[String],
+    unscanned_file_exists: &impl Fn(&str) -> bool,
+) -> Resolution {
     if let Some(&id) = files.get(path) {
         return Resolution::Found(id);
     }
     let explicit_extension = extensions
         .iter()
         .any(|extension| path.ends_with(&format!(".{extension}")));
-    let mut candidates = BTreeSet::new();
+    let mut candidates = Vec::new();
     for extension in extensions {
         if !explicit_extension {
-            if let Some(&id) = files.get(format!("{path}.{extension}").as_str()) {
-                candidates.insert(id);
-            }
+            candidates.push(format!("{path}.{extension}"));
         }
-        if let Some(&id) = files.get(format!("{path}/index.{extension}").as_str()) {
-            candidates.insert(id);
-        }
+        candidates.push(format!("{path}/index.{extension}"));
     }
-    match candidates.len() {
+    let scanned: BTreeSet<_> = candidates
+        .iter()
+        .filter_map(|candidate| files.get(candidate.as_str()).copied())
+        .collect();
+    match scanned.len() {
         0 => Resolution::Unresolved,
-        1 => Resolution::Found(*candidates.first().expect("one candidate")),
+        1 if unscanned_file_exists(path)
+            || candidates.iter().any(|candidate| {
+                !files.contains_key(candidate.as_str()) && unscanned_file_exists(candidate)
+            }) =>
+        {
+            Resolution::Unresolved
+        }
+        1 => Resolution::Found(*scanned.first().expect("one candidate")),
         _ => Resolution::Ambiguous,
     }
 }
@@ -68,6 +82,7 @@ pub(super) fn analyze(
     scan: &ImportScanReport,
     context: &BoundaryContext,
     extensions: &[String],
+    root: &Path,
 ) -> FileCycleReport {
     let files: Vec<_> = scan
         .scanned_files
@@ -85,6 +100,19 @@ pub(super) fn analyze(
     let mut ambiguous = 0;
     let mut unresolved = 0;
     let mut resolved = 0;
+    let unscanned_file_exists = |candidate: &str| {
+        let relative = Path::new(candidate);
+        if !relative
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return false;
+        }
+        match root.join(relative).metadata() {
+            Ok(metadata) => metadata.is_file(),
+            Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
+        }
+    };
     for record in &scan.imports {
         let source = normalize_workspace_path(&record.source_file);
         let Some(&from) = index.get(source.as_str()) else {
@@ -97,7 +125,7 @@ pub(super) fn analyze(
             unresolved += 1;
             continue;
         };
-        match resolve_scanned(&path, &index, extensions) {
+        match resolve_scanned(&path, &index, extensions, &unscanned_file_exists) {
             Resolution::Found(to) => {
                 resolved += 1;
                 edges.entry((from, to)).or_default().push(SourceEvidence {
@@ -232,7 +260,12 @@ mod tests {
             ],
         };
         let extensions = vec!["ts".to_string()];
-        let report = analyze(&scan, &BoundaryContext::default(), &extensions);
+        let report = analyze(
+            &scan,
+            &BoundaryContext::default(),
+            &extensions,
+            Path::new("."),
+        );
         assert_eq!(report.resolved_import_count, 3);
         assert_eq!(report.ambiguous_import_count, 1);
         assert_eq!(report.unresolved_or_external_import_count, 2);
@@ -244,7 +277,12 @@ mod tests {
         scan.scanned_files.reverse();
         assert_eq!(
             report,
-            analyze(&scan, &BoundaryContext::default(), &extensions)
+            analyze(
+                &scan,
+                &BoundaryContext::default(),
+                &extensions,
+                Path::new(".")
+            )
         );
     }
 
