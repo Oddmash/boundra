@@ -229,3 +229,49 @@ fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
         1
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn audit_file_cycles_does_not_probe_symlink_targets() {
+    use std::os::unix::fs::symlink;
+
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-cycle-symlink-{}-{id}", std::process::id())),
+    );
+    let root = workspace.0.join("project");
+    let outside = workspace.0.join("outside.ts");
+    fs::create_dir_all(root.join("domains")).unwrap();
+    fs::create_dir_all(root.join("src/b")).unwrap();
+    fs::write(root.join("src/a.ts"), "import './b';\n").unwrap();
+    fs::write(root.join("src/b/index.ts"), "import '../a';\n").unwrap();
+    fs::write(&outside, "export {};\n").unwrap();
+    symlink(&outside, root.join("src/b.ts")).unwrap();
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"ignore":["src/b.ts"]}}"#,
+    )
+    .unwrap();
+
+    let audit = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["audit", "--file-cycles", "--format=json", "--root"])
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let present = audit();
+    fs::remove_file(outside).unwrap();
+    let absent = audit();
+    assert_eq!(present, absent);
+    assert_eq!(absent["file_cycles"]["groups"], serde_json::json!([]));
+    assert_eq!(
+        absent["file_cycles"]["unresolved_or_external_import_count"],
+        1
+    );
+}
