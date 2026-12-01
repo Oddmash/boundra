@@ -44,6 +44,33 @@ test("platform hover and reduced motion use shared UI CSS", async ({page}) => {
   await expect(github.locator("svg")).toHaveCSS("animation-name", "none");
 });
 
+test("mobile snippet actions leave the complete scrollable code area unobstructed", async ({page, context}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({width: 320, height: 900});
+  for (const [path, selector, label] of [
+    ["ko/", ".code-panel", "코드 복사"],
+    ["docs/user-guide/", ".doc-content .copy-code-shell", "Copy code"],
+  ]) {
+    await page.goto(path);
+    const snippet = page.locator(selector)
+      .filter({hasText: "pnpm exec boundra check-boundaries"}).first();
+    const pre = snippet.locator("pre");
+    const copy = snippet.getByRole("button", {name: label});
+    await expect(copy).toBeVisible();
+    const [codeBox, buttonBox] = await Promise.all([pre.boundingBox(), copy.boundingBox()]);
+    expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(codeBox.y);
+    expect(await pre.evaluate(element => {
+      element.scrollLeft = element.scrollWidth;
+      return element.scrollLeft;
+    })).toBeGreaterThan(0);
+    const fullCode = await pre.locator("code").textContent();
+    await copy.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".om-toast [role=status]")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(fullCode);
+  }
+});
+
 test("the shared heading observer marks the visible documentation section", async ({page}) => {
   await page.setViewportSize({width: 1440, height: 900});
   await page.goto("docs/user-guide/");
