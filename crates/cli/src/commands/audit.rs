@@ -215,6 +215,7 @@ fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliD
             &scan,
             &context,
             &scan_options.include_extensions,
+            root,
         ));
     }
     Ok(report)
