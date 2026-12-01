@@ -265,3 +265,5 @@ Boundra 프로젝트 모델에 영향을 미치는 것은 `compilerOptions.paths
 또한 `pnpm check-config-drift`는 Rust의 `Raw*Config` 필드 트리를 TypeScript의 `BoundraConfig` 인터페이스 트리와 비교합니다. 이 검사는 지원 필드의 경로와 정규화된 리프 종류(`string`, `string[]`, `record<string, string[]>`)를 비교합니다. 어느 한쪽에서 다른 쪽을 업데이트하지 않고 지원 필드를 추가하거나 제거하거나 이름을 바꾸거나 형태를 변경하면 CI가 실패합니다.
 
 이 검사는 공개 작성 API가 CLI에서 구현하지 않는 지원을 주장하는 것을 방지하고, 네이티브 CLI가 TypeScript 사용자가 `boundra/config`를 통해 작성할 수 없는 설정을 추가하는 것을 방지합니다.
+
+`additionalRules`는 `BR-008`, `BR-009`, `BR-010` 중 추가 규칙 ID를 지정하는 선택적 배열입니다. 기본값은 빈 배열이며 알 수 없는 ID와 중복 ID는 거부합니다. 기존 규칙은 변경되지 않습니다.

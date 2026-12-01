@@ -35,6 +35,9 @@ fn explanation(rule: RuleCode) -> Explanation {
         RuleCode::Br005 => ("App-to-domain public API policy", "Application files can only import a domain's manifest-declared public API.", "Application composition should not depend on private domain implementation details.", "apps/web/src/checkout.ts imports domains/order/server/internal/checkout", "apps/web/src/checkout.ts imports domains/order/server/public when exposed", "Import from the domain's declared public API instead."),
         RuleCode::Br006 => ("Declared domain dependency policy", "Cross-domain public API imports require the target domain in the source domain's dependsOn declaration.", "Declared dependencies must match code dependencies to avoid hidden coupling.", "order imports billing/server/public while order.dependsOn omits billing", "order imports billing/server/public with billing declared in order.dependsOn", "Use boundra add-dependency order/billing when the dependency is intentional, or remove the import."),
         RuleCode::Br007 => ("Declarative domain restriction", "A source domain cannot import another domain explicitly denied by checkBoundaries.denyDomainDependencies.", "Projects can impose additional domain restrictions without weakening the built-in rules.", "billing imports shipping/shared/public while billing denies shipping", "billing imports its own shared contracts", "Remove the prohibited import or revise the approved domain restriction."),
+        RuleCode::Br008 => ("Domain-to-application isolation", "Opt-in: discovered domains cannot import the application composition layer.", "Domains remain reusable across applications.", "domains/order/server/checkout.ts imports apps/web/main", "domains/order/server/checkout.ts imports its shared contracts", "Move reusable logic into a domain or workspace package."),
+        RuleCode::Br009 => ("Domain implementation-to-test isolation", "Opt-in: domain implementation layers cannot import a domain tests layer.", "Production implementation should not depend on test fixtures.", "domains/order/server/checkout.ts imports ../tests/fixture", "domains/order/tests/fixture.ts imports ../server/checkout", "Move reusable implementation into its owning layer."),
+        RuleCode::Br010 => ("Package-to-domain public API policy", "Opt-in: workspace packages must use declared domain public APIs.", "Shared packages should not couple to private implementations.", "packages/util/index.ts imports domains/order/server/private", "packages/util/index.ts imports domains/order/shared/public when exposed", "Use the target domain's declared public API."),
     };
     Explanation {
         rule: rule.as_str(),
@@ -57,11 +60,14 @@ pub(crate) fn run(options: &ExplainOptions) -> i32 {
         "BR-005" => RuleCode::Br005,
         "BR-006" => RuleCode::Br006,
         "BR-007" => RuleCode::Br007,
+        "BR-008" => RuleCode::Br008,
+        "BR-009" => RuleCode::Br009,
+        "BR-010" => RuleCode::Br010,
         _ => {
             let diagnostic = CliDiagnostic::new(
                 "RULE-001",
                 format!("unknown boundary rule '{}'", options.rule),
-                "choose a boundary rule from BR-001 through BR-007",
+                "choose a boundary rule from BR-001 through BR-010",
             )
             .with_context("rule", &options.rule);
             match options.format {

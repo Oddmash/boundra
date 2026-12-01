@@ -26,6 +26,7 @@ const config = defineConfig({
   },
   checkBoundaries: {
     includeExtensions: ["ts", "tsx", "svelte"],
+    additionalRules: ["BR-008"],
     capabilities: {
       external: {
         react: ["ui"],
@@ -59,6 +60,7 @@ const fixturePath = new URL(
 );
 const fixture = JSON.parse(readFileSync(fixturePath, "utf8")) as BoundraConfig;
 const fixtureConfig = defineConfig(fixture);
+assert(fixtureConfig.checkBoundaries?.additionalRules?.includes("BR-010"), "shared fixture should preserve opt-in rules");
 
 assert(
   fixtureConfig.project?.workspaceRoot === "workspace",
