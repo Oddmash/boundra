@@ -25,6 +25,8 @@ Follow the [Boundra quickstart](https://oddmash.github.io/boundra/docs/quickstar
 for a first boundary check. See the [CLI installation guide](https://oddmash.github.io/boundra/docs/cli-install/)
 for supported platforms and native installation.
 
+For a BR-006 diagnostic, use the lightbulb action **Preview declaration** to inspect the suggested domain dependency. The preview does not edit files, execute a command or start a terminal. If the relationship is intentional, copy the command and run it from the indicated workspace root after reviewing the current diagnostic.
+
 ## Contributing
 
 Clone the repository, open `editors/vscode` in desktop VS Code and run the `Run Boundra Extension` launch configuration (F5). Open a trusted fixture workspace in the Extension Development Host.

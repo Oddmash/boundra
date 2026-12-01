@@ -4,7 +4,7 @@ const { resolve, join, dirname } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { mkdtemp, writeFile, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
-const { findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics } = require("./diagnostics.cjs");
+const { findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics, dependencyPreview } = require("./diagnostics.cjs");
 const { activate } = require("./extension.cjs");
 
 test("discovers nested workspace and launcher without crossing folder", () => {
@@ -99,7 +99,8 @@ test("does not activate in untrusted workspaces and disposes removed workspace r
       },
       window: { createOutputChannel: disposable, onDidChangeActiveTextEditor: event },
       commands: { registerCommand: event },
-      languages: { createDiagnosticCollection() { collections += 1; return { dispose() { disposed += 1; } }; } },
+      CodeActionKind: { QuickFix: "quickfix" },
+      languages: { registerCodeActionsProvider: event, createDiagnosticCollection() { collections += 1; return { dispose() { disposed += 1; } }; } },
     };
     activate(context, vscode);
     assert.equal(collections, 1, "virtual folder must not create diagnostics or schedule the CLI");
@@ -111,4 +112,55 @@ test("does not activate in untrusted workspaces and disposes removed workspace r
     assert.equal(disposed, 2);
     for (const entry of context.subscriptions) entry.dispose();
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("dependency action previews only validated Boundra BR-006 declarations", () => {
+  const valid = {source: "Boundra", code: "BR-006", message: "domain 'billing' imports undeclared dependency 'order'\nrun boundra add-dependency"};
+  assert.deepEqual(dependencyPreview(valid), {source: "billing", target: "order", command: "pnpm exec boundra add-dependency billing/order"});
+  for (const diagnostic of [
+    {...valid, source: "Other"},
+    {...valid, code: "BR-004"},
+    {...valid, message: "domain 'billing; invalid' imports undeclared dependency 'order'"},
+    {...valid, message: "domain 'billing' imports undeclared dependency 'billing'"},
+  ]) assert.equal(dependencyPreview(diagnostic), undefined);
+});
+
+test("preview code action validates current workspace and only copies on request", async () => {
+  const root = await mkdtemp(join(tmpdir(), "boundra-preview-"));
+  try {
+    await writeFile(join(root, "boundra.config.json"), "{}");
+    const disposable = () => ({dispose(){}});
+    const event = () => disposable();
+    const folder = {uri:{scheme:"file",fsPath:root}};
+    const uri = {scheme:"file",fsPath:join(root,"main.ts")};
+    const commands = new Map();
+    const copied = [];
+    const lines = [];
+    let provider;
+    const vscode = {
+      workspace: {isTrusted:true,workspaceFolders:[], getWorkspaceFolder:()=>folder,
+        createFileSystemWatcher:()=>({...disposable(),onDidChange:event,onDidCreate:event,onDidDelete:event}),
+        onDidSaveTextDocument:event,onDidCreateFiles:event,onDidDeleteFiles:event,onDidRenameFiles:event,onDidChangeWorkspaceFolders:event},
+      window: {createOutputChannel:()=>({...disposable(),appendLine:line=>lines.push(line),show(){}}),
+        onDidChangeActiveTextEditor:event,showInformationMessage:async()=>"Copy command"},
+      commands:{registerCommand(name,handler){commands.set(name,handler);return disposable()}},
+      languages:{registerCodeActionsProvider(_selector, value){provider=value;return disposable()}},
+      CodeActionKind:{QuickFix:"quickfix"}, CodeAction:class {constructor(title,kind){this.title=title;this.kind=kind}},
+      env:{clipboard:{writeText:async value=>copied.push(value)}},
+    };
+    const context = {subscriptions:[]};
+    activate(context,vscode);
+    const diagnostic={source:"Boundra",code:"BR-006",message:"domain 'billing' imports undeclared dependency 'order'"};
+    const actions=provider.provideCodeActions({uri},null,{diagnostics:[diagnostic]});
+    assert.equal(actions.length,1);
+    assert.equal(actions[0].command.command,"boundra.previewDependency");
+    await commands.get("boundra.previewDependency")(...actions[0].command.arguments);
+    assert.deepEqual(copied,["pnpm exec boundra add-dependency billing/order"]);
+    assert.match(lines[0],/Preview only/);
+    assert.equal(provider.provideCodeActions({uri:{scheme:"file",fsPath:join(dirname(root),"outside.ts")}},null,{diagnostics:[diagnostic]}).length,0);
+    vscode.workspace.isTrusted=false;
+    await commands.get("boundra.previewDependency")(uri,diagnostic);
+    assert.equal(copied.length,1);
+    for(const item of context.subscriptions) item.dispose();
+  } finally {await rm(root,{recursive:true,force:true})}
 });
