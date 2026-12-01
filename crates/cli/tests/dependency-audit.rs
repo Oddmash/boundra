@@ -229,3 +229,75 @@ fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
         1
     );
 }
+
+#[test]
+fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(std::env::temp_dir().join(format!(
+        "boundra-dependency-plan-{}-{id}",
+        std::process::id()
+    )));
+    let root = &workspace.0;
+    for (name, imports) in [
+        ("audit", "export {};\n"),
+        ("billing", "import '../../audit/shared/internal';\nimport '../../order/shared/public';\nimport '../../shipping/shared/public';\n"),
+        ("order", "import '../../billing/shared/public';\n"),
+        ("shipping", "export {};\n"),
+    ] {
+        let domain = root.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(domain.join("shared/public.ts"), imports).unwrap();
+        fs::write(domain.join("domain.json"), serde_json::json!({
+            "name": name, "publicApi":{"client":[],"server":[],"shared":["./shared/public.ts"]}, "dependsOn":[],
+        }).to_string()).unwrap();
+    }
+    fs::write(
+        root.join("domains/audit/shared/internal.ts"),
+        "export {};\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"denyDomainDependencies":{"billing":["shipping"]}}}"#,
+    )
+    .unwrap();
+    let manifests: Vec<_> = ["audit", "billing", "order", "shipping"]
+        .into_iter()
+        .map(|domain| {
+            let path = root.join("domains").join(domain).join("domain.json");
+            let bytes = fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect();
+    let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(["audit", "--dependency-plan", "--format=json"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let candidates = plan["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 4);
+    assert!(candidates[0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("internal import"));
+    assert_eq!(
+        candidates[1]["apply_command"],
+        "boundra add-dependency billing/order"
+    );
+    assert!(candidates[2]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("explicitly denied"));
+    assert!(candidates[3]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("manifest cycle"));
+    for (path, bytes) in manifests {
+        assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}

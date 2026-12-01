@@ -91,12 +91,18 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
 fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     let mut options = AuditOptions {
         file_cycles: false,
+        dependency_plan: false,
         root: PathBuf::from("."),
         format: OutputFormat::Text,
     };
     let mut index = 0;
     while index < args.len() {
         let argument = &args[index];
+        if argument == "--dependency-plan" {
+            options.dependency_plan = true;
+            index += 1;
+            continue;
+        }
         if argument == "--file-cycles" {
             options.file_cycles = true;
             index += 1;
@@ -126,6 +132,9 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
             _ => return Err(format!("unknown option: {key}")),
         }
         index += 1;
+    }
+    if options.file_cycles && options.dependency_plan {
+        return Err("--file-cycles and --dependency-plan are mutually exclusive".into());
     }
     Ok(options)
 }

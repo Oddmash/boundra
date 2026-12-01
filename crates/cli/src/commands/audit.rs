@@ -1,3 +1,5 @@
+#[path = "dependency-plan.rs"]
+mod dependency_plan;
 #[path = "file-graph.rs"]
 mod file_graph;
 
@@ -16,6 +18,7 @@ pub(crate) struct AuditOptions {
     pub(crate) root: PathBuf,
     pub(crate) format: OutputFormat,
     pub(crate) file_cycles: bool,
+    pub(crate) dependency_plan: bool,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -216,6 +219,15 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
         path_aliases: project.path_aliases,
     };
     let mut report = build_report(&scan, &context);
+    if options.dependency_plan {
+        dependency_plan::render(
+            &report,
+            &context,
+            &project.config.check_boundaries.deny_domain_dependencies,
+            options.format,
+        );
+        return 0;
+    }
     if options.file_cycles {
         report.file_cycles = Some(file_graph::analyze(
             &scan,

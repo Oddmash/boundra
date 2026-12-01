@@ -315,3 +315,17 @@ separated by the existing parser; this is source dependency evidence, not a
 runtime cycle diagnosis. The group algorithm is iterative and linear in the
 number of graph vertices and edges after resolution and ordering. Findings are
 read-only; the exit code and normal audit output are unchanged.
+
+### Dependency declaration reconciliation
+
+Run `boundra audit --dependency-plan [--root <path>] [--format text|json]` to
+review observed edges missing from domain manifests. The plan identifies edges
+that use a target's public API and rejects candidate edges with internal paths,
+explicit policy denials, or cycles against the declarations planned so far.
+Candidates are evaluated in source/target name order. A cycle rejection means
+the edge is incompatible with the earlier choices in that plan.
+
+A plan writes no files. Review each proposed declaration and explicitly apply
+it from the audited workspace root with the shown `add-dependency` command.
+The apply command revalidates the current project. Re-run the audit after changing source or config. The plan
+does not propose removals from missing scan evidence.
