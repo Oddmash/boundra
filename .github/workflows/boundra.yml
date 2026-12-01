@@ -151,6 +151,7 @@ jobs:
       - run: node packages/runtime/bin/boundra.mjs --version
         env:
           BOUNDRA_CLI_PATH: ${{ runner.os == 'Windows' && format('{0}\\target\\release\\boundra.exe', github.workspace) || format('{0}/target/release/boundra', github.workspace) }}
+      - run: node scripts/verify-launcher-cache.mjs
 
   benchmark-smoke:
     needs: scope
