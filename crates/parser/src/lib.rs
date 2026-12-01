@@ -447,6 +447,21 @@ fn collect_ts_like_files(
     options: &ScanOptions,
     acc: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
+    let ignore = options
+        .ignore
+        .iter()
+        .map(|pattern| CompiledIgnorePattern::new(pattern))
+        .collect::<Vec<_>>();
+    collect_files_with_matcher(root, dir, options, &ignore, acc)
+}
+
+fn collect_files_with_matcher(
+    root: &Path,
+    dir: &Path,
+    options: &ScanOptions,
+    ignore: &[CompiledIgnorePattern<'_>],
+    acc: &mut Vec<PathBuf>,
+) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -456,12 +471,15 @@ fn collect_ts_like_files(
             .to_string_lossy()
             .replace('\\', "/");
 
-        if should_ignore(&relative, &options.ignore) {
+        if ignore
+            .iter()
+            .any(|pattern| pattern.matches(relative.trim_matches('/')))
+        {
             continue;
         }
 
         if path.is_dir() {
-            collect_ts_like_files(root, &path, options, acc)?;
+            collect_files_with_matcher(root, &path, options, ignore, acc)?;
             continue;
         }
 
@@ -475,36 +493,67 @@ fn collect_ts_like_files(
             }
         }
     }
-
     Ok(())
 }
 
-fn should_ignore(relative_path: &str, patterns: &[String]) -> bool {
-    let normalized = relative_path.trim_matches('/');
-
-    patterns
-        .iter()
-        .any(|pattern| matches_ignore_pattern(normalized, pattern))
+enum CompiledIgnorePattern<'a> {
+    Segment {
+        exact: &'a str,
+        prefix: String,
+        suffix: String,
+        interior: String,
+    },
+    Prefix {
+        exact: &'a str,
+        prefix: String,
+    },
 }
 
-fn matches_ignore_pattern(path: &str, pattern: &str) -> bool {
-    let normalized_pattern = pattern.trim_matches('/');
-
-    if normalized_pattern.starts_with("**/") && normalized_pattern.ends_with("/**") {
-        let segment = normalized_pattern
-            .trim_start_matches("**/")
-            .trim_end_matches("/**");
-        return path == segment
-            || path.starts_with(&format!("{segment}/"))
-            || path.ends_with(&format!("/{segment}"))
-            || path.contains(&format!("/{segment}/"));
+impl<'a> CompiledIgnorePattern<'a> {
+    fn new(pattern: &'a str) -> Self {
+        let pattern = pattern.trim_matches('/');
+        if pattern.starts_with("**/") && pattern.ends_with("/**") {
+            let segment = pattern.trim_start_matches("**/").trim_end_matches("/**");
+            Self::Segment {
+                exact: segment,
+                prefix: format!("{segment}/"),
+                suffix: format!("/{segment}"),
+                interior: format!("/{segment}/"),
+            }
+        } else {
+            let exact = pattern.strip_suffix("/**").unwrap_or(pattern);
+            Self::Prefix {
+                exact,
+                prefix: format!("{exact}/"),
+            }
+        }
     }
 
-    if let Some(prefix) = normalized_pattern.strip_suffix("/**") {
-        return path == prefix || path.starts_with(&format!("{prefix}/"));
+    fn matches(&self, path: &str) -> bool {
+        match self {
+            Self::Segment {
+                exact,
+                prefix,
+                suffix,
+                interior,
+            } => {
+                path == *exact
+                    || path.starts_with(prefix)
+                    || path.ends_with(suffix)
+                    || path.contains(interior)
+            }
+            Self::Prefix { exact, prefix } => path == *exact || path.starts_with(prefix),
+        }
     }
+}
 
-    path == normalized_pattern || path.starts_with(&format!("{normalized_pattern}/"))
+#[cfg(test)]
+fn should_ignore(relative_path: &str, patterns: &[String]) -> bool {
+    let normalized = relative_path.trim_matches('/');
+    patterns
+        .iter()
+        .map(|pattern| CompiledIgnorePattern::new(pattern))
+        .any(|pattern| pattern.matches(normalized))
 }
 
 fn extract_path_after_keyword(line: &str, needle: &str) -> Option<String> {
@@ -552,6 +601,111 @@ fn extract_quoted_with_delimiter(input: &str) -> Option<(char, String)> {
 #[cfg(test)]
 mod tests {
     use super::{extract_imports_from_content, should_ignore, source_for_import_scan, ScanOptions};
+
+    fn legacy_should_ignore(relative_path: &str, patterns: &[String]) -> bool {
+        let normalized = relative_path.trim_matches('/');
+
+        patterns
+            .iter()
+            .any(|pattern| legacy_matches_ignore_pattern(normalized, pattern))
+    }
+
+    fn legacy_matches_ignore_pattern(path: &str, pattern: &str) -> bool {
+        let normalized_pattern = pattern.trim_matches('/');
+
+        if normalized_pattern.starts_with("**/") && normalized_pattern.ends_with("/**") {
+            let segment = normalized_pattern
+                .trim_start_matches("**/")
+                .trim_end_matches("/**");
+            return path == segment
+                || path.starts_with(&format!("{segment}/"))
+                || path.ends_with(&format!("/{segment}"))
+                || path.contains(&format!("/{segment}/"));
+        }
+
+        if let Some(prefix) = normalized_pattern.strip_suffix("/**") {
+            return path == prefix || path.starts_with(&format!("{prefix}/"));
+        }
+
+        path == normalized_pattern || path.starts_with(&format!("{normalized_pattern}/"))
+    }
+
+    #[test]
+    fn compiled_ignore_patterns_match_original_semantics() {
+        let patterns = [
+            "**/node_modules/**",
+            "**/.claude/worktrees/**",
+            "dist/**",
+            "foo",
+            "/",
+            "**/**",
+            "**/a/a/**",
+            "/src/generated/",
+        ]
+        .map(str::to_owned);
+        let paths = [
+            "node_modules",
+            "a/node_modules/b.ts",
+            "a/node_modules",
+            "node_modules-extra",
+            "dist/a.ts",
+            "a/dist/a.ts",
+            "foo/bar",
+            "foobar",
+            "src/generated/a.ts",
+            "a/.claude/worktrees/b",
+            "a/a/a",
+            "",
+            "a/**/b",
+            "/foo/",
+        ];
+        for pattern in patterns {
+            let one = [pattern];
+            for path in paths {
+                assert_eq!(
+                    should_ignore(path, &one),
+                    legacy_should_ignore(path, &one),
+                    "{path} {one:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "run explicitly in release mode to compare matcher CPU cost"]
+    fn compare_ignore_matcher_performance() {
+        use std::{hint::black_box, time::Instant};
+        let patterns = ScanOptions::default().ignore;
+        let compiled = patterns
+            .iter()
+            .map(|p| super::CompiledIgnorePattern::new(p))
+            .collect::<Vec<_>>();
+        let paths = (0..100_000)
+            .map(|i| {
+                if i % 17 == 0 {
+                    format!("apps/web/node_modules/lib-{i}/index.ts")
+                } else {
+                    format!("domains/catalog-{}/shared/module-{i}.ts", i % 100)
+                }
+            })
+            .collect::<Vec<_>>();
+        for _ in 0..5 {
+            let start = Instant::now();
+            let legacy = paths
+                .iter()
+                .filter(|p| legacy_should_ignore(black_box(p), &patterns))
+                .count();
+            let legacy_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let start = Instant::now();
+            let candidate = paths
+                .iter()
+                .filter(|p| compiled.iter().any(|pattern| pattern.matches(black_box(p))))
+                .count();
+            let candidate_ms = start.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(legacy, candidate);
+            println!("legacy_ms={legacy_ms:.3} compiled_ms={candidate_ms:.3} ignored={candidate}");
+        }
+    }
 
     fn import_paths(content: &str) -> Vec<String> {
         extract_imports_from_content(content)
