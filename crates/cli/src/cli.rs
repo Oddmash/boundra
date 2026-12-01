@@ -76,7 +76,7 @@ fn requests_format(args: &[String], format: &str) -> bool {
 }
 
 pub(crate) const HELP_COMMANDS: &[&str] = &[
-    "add-dependency <domain>/<dependency> [--root <path>]",
+    "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
     "audit [--root <path>] [--format text|json] [--file-cycles]",
     "baseline create|check [--root <path>] [--baseline <path>] [--format text|json]",
