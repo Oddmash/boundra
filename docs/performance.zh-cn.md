@@ -12,14 +12,17 @@ Boundra 的性能声明基于可复现的合成工作区，而非对小示例的
 cargo build --release -p boundra-cli
 pnpm benchmark:boundaries
 pnpm benchmark:boundaries:large
+node scripts/benchmark-boundaries.mjs --files 50000 --domains 100 --iterations 5
+node scripts/benchmark-boundaries.mjs --files 100000 --domains 100 --iterations 5
 ```
 
-基准测试会创建具有 1,000 或 10,000 个 TypeScript 源文件的临时应用。每个文件都 import 一个已声明领域的公开 API，因此该测试测量项目加载、import 扫描、别名解析和边界检查，而不产生违规。
+默认单域工作负载保留原有应用扫描。将 `--domains` 设为大于 1 可将模块分布在应用和具有已声明跨域依赖的 shared 层。`--files` 为生成模块数，每个域额外贡献一个公开源文件。扫描覆盖范围不符、非零退出状态或诊断均视为失败。生成文件的时间不计入测量。
 
 报告值：
 
 - 首次运行实际耗时（`cold_ms`）
-- 后续运行实际耗时的中位数（`warm_median_ms`）
+- 后续运行实际耗时的中位数（`warm_median_ms`，偶数样本取中间两个值的平均）
+- 单次测量值（`samples_ms`）、域数量和实际扫描文件数
 - 在 `/usr/bin/time` 能提供该信息时，记录观测到的最大常驻内存大小（`max_rss_mb`）
 - 操作系统、架构、Node 版本、文件数量和迭代次数
 
@@ -37,3 +40,5 @@ CI 运行 1,000 文件的冒烟基准测试，并刻意使用较宽松的上限�
 | 10,000 | 163.32 ms | 164.20 ms | 沙箱中不可用 |
 
 每个候选发行版本应重新运行基准测试，并在对应发行说明中记录存在实质变化的结果。不要将不同硬件的结果视为等价而直接比较。Linux CI 通过 `/usr/bin/time` 报告峰值 RSS。
+
+无法获取资源使用量时，可通过 `--no-rss` 不调用 `/usr/bin/time` 并仅测量实际耗时。RSS 显示为 null，不应用于内存回归比较。
