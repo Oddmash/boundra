@@ -154,3 +154,53 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
         assert!(String::from_utf8_lossy(&output.stdout).contains("additionalRuleExceptions"));
     }
 }
+
+#[test]
+fn domain_source_layout_checks_files_without_imports_and_preserves_compact_layers() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root =
+        Fixture(std::env::temp_dir().join(format!("boundra-layout-{}-{now}", std::process::id())));
+    let write = |relative: &str, content: &str| {
+        let file = root.0.join(relative);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    };
+    write(
+        "domains/group/order/domain.json",
+        r#"{"name":"order","publicApi":{"client":[],"server":[],"shared":["./public.ts"]},"dependsOn":[]}"#,
+    );
+    write("domains/group/order/public.ts", "export {};\n");
+    write("domains/group/order/shared/valid.ts", "export {};\n");
+    write("domains/group/order/tools/invalid.ts", "export {};\n");
+    write("apps/valid.ts", "export {};\n");
+    let run = |code| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["check-boundaries", "--format", "json"])
+            .current_dir(&root.0)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code));
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    assert_eq!(run(0)["violations"], serde_json::json!([]));
+    write(
+        "boundra.config.json",
+        r#"{"checkBoundaries":{"additionalRules":["BR-012"]}}"#,
+    );
+    let report = run(1);
+    assert_eq!(report["meta"]["violation_count"], 1);
+    assert_eq!(report["violations"][0]["rule"], "BR-012");
+    assert_eq!(
+        report["violations"][0]["file"],
+        "domains/group/order/tools/invalid.ts"
+    );
+    assert_eq!(report["violations"][0]["import"], "<file-layout>");
+    write(
+        "boundra.config.json",
+        r#"{"checkBoundaries":{"additionalRules":["BR-012"],"additionalRuleExceptions":[{"rule":"BR-012","sourceFile":"domains/group/order/tools/invalid.ts","importPath":"<file-layout>","reason":"migration"}]}}"#,
+    );
+    assert_eq!(run(0)["violations"], serde_json::json!([]));
+}

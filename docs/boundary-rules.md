@@ -59,6 +59,12 @@ by this rule.
 Files in the configured workspace packages root, excluding discovered domain
 files, must use the target domain's declared public API.
 
+### BR-012: Domain source layout (opt-in)
+
+Reports scanned domain source files outside a recognized layer, including
+files without imports. Compact single-layer domain layouts keep their existing
+layer inference. See ADR 0022 for structural evidence and exceptions.
+
 Enable these additive rules through `checkBoundaries.additionalRules`. They
 are off by default and cannot disable BR-001 through BR-007. See ADR 0018.
 A narrowly scoped exception may be declared in `checkBoundaries.additionalRuleExceptions` with an enabled rule ID, exact source file, exact import specifier and nonempty reason. Hard rules still report independently. See ADR 0019.

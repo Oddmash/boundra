@@ -263,7 +263,7 @@ Git references or failed/empty scans return 2. Nothing is modified.
 ## 4. Rule explanations
 
 `boundra explain BR-001 [--format text|json]` explains a built-in boundary
-rule without loading a workspace. Rule codes BR-001 through BR-010 are accepted
+rule without loading a workspace. Rule codes BR-001 through BR-010 and BR-012 are accepted
 case-insensitively. Text includes the cause, valid and invalid examples, and
 resolution guidance. JSON contains `rule`, `title`, `description`, `reason`,
 `invalid_example`, `valid_example`, `suggestion`, and `meta.command`. Unknown
