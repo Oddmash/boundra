@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { execSync } = require("node:child_process");
 const { resolve, join, dirname } = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const { mkdir, mkdtemp, writeFile, rm } = require("node:fs/promises");
@@ -116,7 +117,7 @@ test("does not activate in untrusted workspaces and disposes removed workspace r
 
 test("dependency action previews only validated Boundra BR-006 declarations", () => {
   const valid = {source: "Boundra", code: "BR-006", message: "domain 'billing' imports undeclared dependency 'order'\nrun boundra add-dependency"};
-  assert.deepEqual(dependencyPreview(valid), {source: "billing", target: "order", command: "pnpm exec boundra add-dependency billing/order"});
+  assert.deepEqual(dependencyPreview(valid), {source: "billing", target: "order"});
   for (const diagnostic of [
     {...valid, source: "Other"},
     {...valid, code: "BR-004"},
@@ -141,8 +142,12 @@ test("preview code action stays tied to the diagnostic workspace", { timeout: 10
       message: "domain 'billing' imports undeclared dependency 'order'",
       suggestion: "declare the dependency",
     };
-    await writeFile(launcher, `console.log(${JSON.stringify(JSON.stringify({ status: "failed", violations: [violation] }))});
-process.exitCode = 1;
+    await writeFile(launcher, `if (process.argv[2] === "check-boundaries") {
+  console.log(${JSON.stringify(JSON.stringify({ status: "failed", violations: [violation] }))});
+  process.exitCode = 1;
+} else {
+  console.log(JSON.stringify(process.argv.slice(2)));
+}
 `);
     const disposable = () => ({dispose(){}});
     const event = () => disposable();
@@ -186,13 +191,23 @@ process.exitCode = 1;
     assert.equal(actions.length,1);
     assert.equal(actions[0].command.command,"boundra.previewDependency");
     await commands.get("boundra.previewDependency")(...actions[0].command.arguments);
-    assert.deepEqual(copied,["pnpm exec boundra add-dependency billing/order"]);
+    assert.deepEqual(copied, ['node "../node_modules/boundra/bin/boundra.mjs" add-dependency billing/order']);
+    assert.deepEqual(JSON.parse(execSync(copied[0], {
+      cwd: nested, encoding: "utf8", env: { PATH: dirname(process.execPath), SystemRoot: process.env.SystemRoot },
+    })), ["add-dependency", "billing/order"]);
     assert.match(lines[0],/Preview only/);
     assert.equal(provider.provideCodeActions({uri:{scheme:"file",fsPath:join(dirname(root),"outside.ts")}},null,{diagnostics:[diagnostic]}).length,0);
     const invoke = () => commands.get("boundra.previewDependency")(...actions[0].command.arguments);
     vscode.workspace.isTrusted = false;
     await invoke();
     vscode.workspace.isTrusted = true;
+
+    const replacement = join(nested, "node_modules", "boundra", "bin", "boundra.mjs");
+    await mkdir(dirname(replacement), { recursive: true });
+    await writeFile(replacement, "");
+    assert.deepEqual(provider.provideCodeActions({uri}, null, {diagnostics:[diagnostic]}), []);
+    await invoke();
+    await rm(replacement);
 
     await rm(config);
     await invoke();
