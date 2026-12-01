@@ -483,3 +483,34 @@ test("documentation card fill respects the reduced motion setting", async ({ pag
     return { fill: style.backgroundSize, duration: style.transitionDuration };
   })).toEqual({ fill: "100% 100%", duration: "0s" });
 });
+
+test("soft landing corners preserve the hero control size and stay scoped", async ({ page }) => {
+  await page.goto("./");
+  const actions = page.locator(".hero .actions");
+  const quickStart = page.locator("#quickstart .walkthrough");
+  const hero = actions.getByRole("link").first();
+  const panel = quickStart.locator(".code-panel");
+  const otherPanel = page.locator(".split-section .code-panel").first();
+
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      await expect(hero).toHaveCSS("border-radius", "10px");
+      await expect(panel).toHaveCSS("border-radius", "16px");
+      await expect(otherPanel).toHaveCSS("border-radius", "12px");
+      const soft = await hero.boundingBox();
+      await actions.evaluate((element) => element.removeAttribute("data-om-radius"));
+      await quickStart.evaluate((element) => element.removeAttribute("data-om-radius"));
+      await expect(hero).toHaveCSS("border-radius", "8px");
+      await expect(panel).toHaveCSS("border-radius", "12px");
+      const standard = await hero.boundingBox();
+      expect(soft?.width).toBe(standard?.width);
+      expect(soft?.height).toBe(standard?.height);
+      expect(soft?.height).toBeGreaterThanOrEqual(44);
+      await actions.evaluate((element) => element.setAttribute("data-om-radius", "soft"));
+      await quickStart.evaluate((element) => element.setAttribute("data-om-radius", "soft"));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+});
