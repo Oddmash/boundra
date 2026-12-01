@@ -89,18 +89,45 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
 }
 
 fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
-    let file_cycles = args.iter().any(|arg| arg == "--file-cycles");
-    let remaining: Vec<_> = args
-        .iter()
-        .filter(|arg| arg.as_str() != "--file-cycles")
-        .cloned()
-        .collect();
-    let options = parse_doctor_options(&remaining)?;
-    Ok(AuditOptions {
-        file_cycles,
-        root: options.root.unwrap_or_else(|| PathBuf::from(".")),
-        format: options.format,
-    })
+    let mut options = AuditOptions {
+        file_cycles: false,
+        root: PathBuf::from("."),
+        format: OutputFormat::Text,
+    };
+    let mut index = 0;
+    while index < args.len() {
+        let argument = &args[index];
+        if argument == "--file-cycles" {
+            options.file_cycles = true;
+            index += 1;
+            continue;
+        }
+        let (key, value) = match argument.split_once('=') {
+            Some(pair) => pair,
+            None => {
+                if !matches!(argument.as_str(), "--root" | "--format") {
+                    return Err(format!("unknown option: {argument}"));
+                }
+                index += 1;
+                (
+                    argument.as_str(),
+                    args.get(index)
+                        .map(String::as_str)
+                        .ok_or_else(|| format!("missing value for {argument}"))?,
+                )
+            }
+        };
+        if value.is_empty() || value.starts_with("--") {
+            return Err(format!("missing value for {key}"));
+        }
+        match key {
+            "--root" => options.root = PathBuf::from(value),
+            "--format" => options.format = parse_output_format(value)?,
+            _ => return Err(format!("unknown option: {key}")),
+        }
+        index += 1;
+    }
+    Ok(options)
 }
 
 fn parse_doctor_options(args: &[String]) -> Result<DoctorOptions, String> {

@@ -43,21 +43,18 @@ fn resolve_scanned(path: &str, files: &BTreeMap<&str, usize>, extensions: &[Stri
     if let Some(&id) = files.get(path) {
         return Resolution::Found(id);
     }
-    if extensions
+    let explicit_extension = extensions
         .iter()
-        .any(|extension| path.ends_with(&format!(".{extension}")))
-    {
-        return Resolution::Unresolved;
-    }
+        .any(|extension| path.ends_with(&format!(".{extension}")));
     let mut candidates = BTreeSet::new();
     for extension in extensions {
-        for candidate in [
-            format!("{path}.{extension}"),
-            format!("{path}/index.{extension}"),
-        ] {
-            if let Some(&id) = files.get(candidate.as_str()) {
+        if !explicit_extension {
+            if let Some(&id) = files.get(format!("{path}.{extension}").as_str()) {
                 candidates.insert(id);
             }
+        }
+        if let Some(&id) = files.get(format!("{path}/index.{extension}").as_str()) {
+            candidates.insert(id);
         }
     }
     match candidates.len() {

@@ -41,6 +41,7 @@ export interface BoundraCheckBoundariesConfig {
   ignore?: readonly string[];
   capabilities?: BoundraCapabilityConfig;
   policy?: BoundraBoundaryPolicyConfig;
+  additionalRules?: readonly string[];
   denyDomainDependencies?: Readonly<Record<string, readonly string[]>>;
 }
 

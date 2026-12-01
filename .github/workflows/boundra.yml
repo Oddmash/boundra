@@ -172,6 +172,8 @@ jobs:
       - run: cargo build --release -p boundra-cli
       - run: node scripts/benchmark-boundaries.mjs --files 1000 --iterations 2 --max-ms 5000 --max-rss-mb 512
       - run: node scripts/benchmark-boundaries.mjs --files 10000 --iterations 3
+      - run: node scripts/benchmark-boundaries.mjs --files 1000 --domains 10 --iterations 3
+      - run: node scripts/benchmark-boundaries.mjs --files 2 --domains 2 --iterations 3
 
   verify:
     if: ${{ always() }}

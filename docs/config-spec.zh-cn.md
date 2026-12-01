@@ -247,3 +247,5 @@ boundra.config.json
 此外，`pnpm check-config-drift` 会比较 Rust `Raw*Config` 字段树与 TypeScript `BoundraConfig` 接口树。该检查比较受支持字段路径及其标准化叶节点类型（`string`、`string[]` 及 `record<string, string[]>`）。当任一方添加、删除、更名或改变受支持字段的结构且未同步更新另一方时，CI 会失败。
 
 此检查避免公开配置编写 API 声称支持 CLI 尚未实现的内容，同时防止原生 CLI 添加 TypeScript 用户无法通过 `boundra/config` 编写的配置。
+
+`additionalRules` 为可选数组，指定 `BR-008`、`BR-009`、`BR-010`。默认为空，拒绝未知或重复 ID，不改变现有规则。

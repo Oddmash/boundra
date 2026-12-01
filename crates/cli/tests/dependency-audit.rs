@@ -151,4 +151,22 @@ fn audit_file_cycles_is_optional_and_reports_source_evidence() {
         String::from_utf8_lossy(&run(&["audit", "--file-cycles"]).stdout)
             .contains("File cycle groups: 1")
     );
+    assert_eq!(
+        run(&["audit", "--format", "--file-cycles", "json"])
+            .status
+            .code(),
+        Some(2)
+    );
+    fs::create_dir_all(shared.join("generated.ts")).unwrap();
+    fs::write(shared.join("a.ts"), "import './generated.ts';\n").unwrap();
+    fs::write(shared.join("generated.ts/index.ts"), "import '../a';\n").unwrap();
+    let report: Value =
+        serde_json::from_slice(&run(&["audit", "--file-cycles", "--format=json"]).stdout).unwrap();
+    assert_eq!(
+        report["file_cycles"]["groups"][0]["files"],
+        serde_json::json!([
+            "domains/catalog/shared/a.ts",
+            "domains/catalog/shared/generated.ts/index.ts"
+        ])
+    );
 }

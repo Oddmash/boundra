@@ -26,6 +26,9 @@ pub enum RuleCode {
     Br005,
     Br006,
     Br007,
+    Br008,
+    Br009,
+    Br010,
 }
 
 impl RuleCode {
@@ -38,6 +41,9 @@ impl RuleCode {
             Self::Br005 => "BR-005",
             Self::Br006 => "BR-006",
             Self::Br007 => "BR-007",
+            Self::Br008 => "BR-008",
+            Self::Br009 => "BR-009",
+            Self::Br010 => "BR-010",
         }
     }
 }
@@ -179,6 +185,7 @@ pub struct CheckBoundariesConfig {
     pub capabilities: CapabilityConfig,
     pub policy: BoundaryPolicyConfig,
     pub deny_domain_dependencies: BTreeMap<String, Vec<String>>,
+    pub additional_rules: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -256,6 +263,7 @@ impl Default for CheckBoundariesConfig {
             capabilities: CapabilityConfig::default(),
             policy: BoundaryPolicyConfig::default(),
             deny_domain_dependencies: BTreeMap::new(),
+            additional_rules: Vec::new(),
         }
     }
 }
@@ -380,6 +388,15 @@ fn validate_config(root: &Path, config: &BoundraConfig) -> io::Result<()> {
 
     if config.check_boundaries.include_extensions.is_empty() {
         return invalid_data("checkBoundaries.includeExtensions must not be empty");
+    }
+
+    let mut additional = std::collections::BTreeSet::new();
+    for rule in &config.check_boundaries.additional_rules {
+        if !matches!(rule.as_str(), "BR-008" | "BR-009" | "BR-010") || !additional.insert(rule) {
+            return invalid_data(format!(
+                "checkBoundaries.additionalRules: unknown or duplicate rule '{rule}'"
+            ));
+        }
     }
 
     validate_capability_config(&config.check_boundaries.capabilities)?;
@@ -984,6 +1001,9 @@ impl RawBoundraConfig {
         }
 
         if let Some(check_boundaries) = self.check_boundaries {
+            if let Some(additional_rules) = check_boundaries.additional_rules {
+                config.check_boundaries.additional_rules = additional_rules;
+            }
             if let Some(deny_domain_dependencies) = check_boundaries.deny_domain_dependencies {
                 config.check_boundaries.deny_domain_dependencies = deny_domain_dependencies;
             }
@@ -1054,6 +1074,21 @@ struct RawCheckBoundariesConfig {
     capabilities: Option<RawCapabilityConfig>,
     policy: Option<RawBoundaryPolicyConfig>,
     deny_domain_dependencies: Option<BTreeMap<String, Vec<String>>>,
+    #[serde(default, deserialize_with = "deserialize_additional_rules")]
+    additional_rules: Option<Vec<String>>,
+}
+
+fn deserialize_additional_rules<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<String>::deserialize(deserializer)
+        .map(Some)
+        .map_err(|err| {
+            serde::de::Error::custom(format!(
+                "checkBoundaries.additionalRules must be an array of strings: {err}"
+            ))
+        })
 }
 
 #[derive(Debug, Default, Deserialize)]
