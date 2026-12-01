@@ -135,6 +135,13 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
     assert_eq!(codes, ["BR-005", "BR-008", "BR-009"]);
     for invalid in [
         serde_json::Value::Null,
+        serde_json::json!([[
+            "BR-010",
+            "libraries/util/index.ts",
+            "@domain/server/checkout",
+            "migration"
+        ]]),
+        serde_json::json!([{"rule":"BR-010","sourceFile":"libraries/util/\0index.ts","importPath":"@domain/server/checkout","reason":"migration"}]),
         serde_json::json!([exception.clone(), exception.clone()]),
         serde_json::json!([{"rule":"BR-005","sourceFile":"libraries/util/index.ts","importPath":"@domain/server/checkout","reason":"migration"}]),
         serde_json::json!([{"rule":"BR-010","sourceFile":"../libraries/util/index.ts","importPath":"@domain/server/checkout","reason":"migration"}]),

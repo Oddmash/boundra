@@ -411,7 +411,7 @@ fn validate_config(root: &Path, config: &BoundraConfig) -> io::Result<()> {
 
     let mut exceptions = std::collections::BTreeSet::new();
     for exception in &config.check_boundaries.additional_rule_exceptions {
-        let valid_file = !exception.source_file.contains(['\\', ':', '*', '?'])
+        let valid_file = !exception.source_file.contains(['\\', ':', '*', '?', '\0'])
             && exception
                 .source_file
                 .split('/')
@@ -1136,7 +1136,31 @@ fn deserialize_additional_rule_exceptions<'de, D>(
 where
     D: serde::Deserializer<'de>,
 {
-    Vec::<RawRuleException>::deserialize(deserializer).map(Some).map_err(|err| serde::de::Error::custom(format!("checkBoundaries.additionalRuleExceptions must be an array of complete exceptions: {err}")))
+    #[derive(Deserialize)]
+    struct ObjectEntry(
+        #[serde(deserialize_with = "deserialize_exception_object")] RawRuleException,
+    );
+
+    fn deserialize_exception_object<'de, D>(deserializer: D) -> Result<RawRuleException, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct ObjectVisitor;
+        impl<'de> serde::de::Visitor<'de> for ObjectVisitor {
+            type Value = RawRuleException;
+            fn expecting(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("an exception object")
+            }
+            fn visit_map<M>(self, map: M) -> Result<Self::Value, M::Error>
+            where
+                M: serde::de::MapAccess<'de>,
+            {
+                RawRuleException::deserialize(serde::de::value::MapAccessDeserializer::new(map))
+            }
+        }
+        deserializer.deserialize_map(ObjectVisitor)
+    }
+    Vec::<ObjectEntry>::deserialize(deserializer).map(|entries| Some(entries.into_iter().map(|entry| entry.0).collect())).map_err(|err| serde::de::Error::custom(format!("checkBoundaries.additionalRuleExceptions must be an array of complete exceptions: {err}")))
 }
 
 fn deserialize_additional_rules<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
