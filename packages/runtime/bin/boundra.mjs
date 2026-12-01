@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, chmod, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -35,6 +36,16 @@ async function download(url) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+async function hasCachedBinary(path) {
+  try {
+    if (!(await stat(path)).isFile()) return false;
+    await access(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function resolveNativeCli() {
   if (process.env.BOUNDRA_CLI_PATH) {
     return process.env.BOUNDRA_CLI_PATH;
@@ -54,14 +65,8 @@ async function resolveNativeCli() {
   const releaseDir = join(cacheRoot, version);
   const binaryPath = join(releaseDir, name, executable);
 
-  try {
-    await readFile(binaryPath);
-    return binaryPath;
-  } catch {
-    // Cache miss: download the matching signed release artifact below.
-  }
+  if (await hasCachedBinary(binaryPath)) return binaryPath;
 
-  await mkdir(releaseDir, { recursive: true });
   const baseUrl = `https://github.com/Oddmash/boundra/releases/download/v${version}`;
   const archiveName = `${name}.${extension}`;
   const [archive, checksums] = await Promise.all([
@@ -81,16 +86,43 @@ async function resolveNativeCli() {
     throw new Error(`checksum mismatch for ${archiveName}`);
   }
 
-  const archivePath = join(releaseDir, archiveName);
-  await writeFile(archivePath, archive);
-  const extraction = process.platform === "win32"
-    ? spawnSync("powershell", ["-NoProfile", "-Command", "Expand-Archive", "-LiteralPath", archivePath, "-DestinationPath", releaseDir, "-Force"], { stdio: "inherit" })
-    : spawnSync("tar", ["-xzf", archivePath, "-C", releaseDir], { stdio: "inherit" });
-  if (extraction.error || extraction.status !== 0) {
-    throw new Error(`failed to extract ${archiveName}`);
-  }
-  if (process.platform !== "win32") {
-    await chmod(binaryPath, 0o755);
+  if (await hasCachedBinary(binaryPath)) return binaryPath;
+  await mkdir(releaseDir, { recursive: true });
+  const staging = await mkdtemp(join(releaseDir, ".install-"));
+  try {
+    const archivePath = join(staging, archiveName);
+    await writeFile(archivePath, archive);
+    const extraction = process.platform === "win32"
+      ? spawnSync("powershell", [
+          "-NoProfile", "-NonInteractive", "-Command",
+          [
+            "$ErrorActionPreference = 'Stop'",
+            "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+            "[System.IO.Compression.ZipFile]::ExtractToDirectory($env:BOUNDRA_ARCHIVE_PATH, $env:BOUNDRA_ARCHIVE_DESTINATION)",
+          ].join("; "),
+        ], {
+          stdio: "inherit",
+          env: { ...process.env, BOUNDRA_ARCHIVE_PATH: archivePath, BOUNDRA_ARCHIVE_DESTINATION: staging },
+        })
+      : spawnSync("tar", ["-xzf", archivePath, "-C", staging], { stdio: "inherit" });
+    if (extraction.error || extraction.status !== 0) {
+      throw new Error(`failed to extract ${archiveName}`);
+    }
+    const stagedBinary = join(staging, name, executable);
+    if (process.platform !== "win32") await chmod(stagedBinary, 0o755);
+
+    await mkdir(dirname(binaryPath), { recursive: true });
+    // Publish only the complete executable. On Windows, a concurrent winner
+    // can already be running and prevent replacing the same final path.
+    if (!(await hasCachedBinary(binaryPath))) {
+      try {
+        await rename(stagedBinary, binaryPath);
+      } catch (error) {
+        if (!(await hasCachedBinary(binaryPath))) throw error;
+      }
+    }
+  } finally {
+    await rm(staging, { recursive: true, force: true });
   }
   return binaryPath;
 }

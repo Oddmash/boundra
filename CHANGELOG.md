@@ -6,6 +6,12 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-02
+
+### Fixed
+
+- Keep simultaneous npm CLI launches from reading or overwriting a partially extracted native binary.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added

@@ -3,8 +3,9 @@
 ## npm Package (Recommended)
 
 The `boundra` package includes a cross-platform launcher for the matching native
-CLI. The first invocation downloads the GitHub Release archive, verifies its
-SHA-256 checksum, and caches the binary.
+CLI. The first invocation downloads the GitHub Release archive and verifies its
+SHA-256 checksum. The launcher makes the binary available in the cache after
+extraction completes, so simultaneous first runs can safely share the cache.
 
 ```bash
 pnpm add boundra zod

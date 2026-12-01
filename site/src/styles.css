@@ -186,6 +186,7 @@ button:focus-visible {
   padding: var(--om-semantic-space-md) var(--om-semantic-space-lg);
 }
 .code-caption .om-code-block-caption {
+  flex: 1;
   font-size: 12px;
 }
 .code-panel pre,
@@ -550,9 +551,9 @@ html[lang="ko"] .doc-content [data-juliya="applied"] {
 .language-select[hidden], [data-language-fallback][hidden] { display:none !important; }
 .language-select .om-select-dropdown-trigger { min-block-size:38px; color:var(--om-semantic-color-text); font-size:14px; line-height:1.5; font-family:inherit; }
 .language-select .om-select-dropdown > [role="listbox"] { min-inline-size:100%; inset-inline-start:auto; inset-inline-end:0; }
-.copy-code-shell { position:relative; min-width:0; }
-.copy-code-shell pre { padding-inline-end:56px; }
-.copy-code-action { position:absolute; inset-block-start:8px; inset-inline-end:8px; z-index:1; }
+.copy-code-shell { min-width:0; }
+.copy-code-toolbar { padding:var(--om-semantic-space-xs) var(--om-semantic-space-sm); }
+.copy-code-action { flex:none; margin-inline-start:auto; }
 .copy-code-action .om-button {
   --om-semantic-control-small: 32px;
   --om-semantic-radius-sm: 6px;
