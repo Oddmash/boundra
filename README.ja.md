@@ -8,7 +8,7 @@
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-[公式サイト](https://oddmash.github.io/boundra/ja/) · [ドキュメント](https://oddmash.github.io/boundra/docs/ja/) · [npm](https://www.npmjs.com/package/boundra) · [AI 向けドキュメント](https://oddmash.github.io/boundra/llms.txt)
+[公式サイト](https://oddmash.github.io/boundra/ja/) · [ドキュメント](https://oddmash.github.io/boundra/docs/ja/) · [npm](https://www.npmjs.com/package/boundra) · [GitHub ドキュメント](docs/readme.md) · [AI 向けドキュメント](https://oddmash.github.io/boundra/llms.txt)
 
 [![npm](https://img.shields.io/npm/v/boundra?color=ea580c)](https://www.npmjs.com/package/boundra) [![CI](https://github.com/Oddmash/boundra/actions/workflows/boundra.yml/badge.svg)](https://github.com/Oddmash/boundra/actions/workflows/boundra.yml) [![License](https://img.shields.io/badge/license-MIT-ea580c)](LICENSE)
 

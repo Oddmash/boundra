@@ -50,6 +50,9 @@ export const publicSlugs = groups.flatMap(({ items }) => items.map(([slug]) => s
 
 export const publicDocSource = (slug, locale) => locale + "/" + slug + ".md";
 export const publicDocSlug = (slug, locale) => slug + (locale === "en" ? "" : "." + locale);
+export const legacyPublicDocSources = new Set(publicLocales.flatMap(locale =>
+  publicSlugs.map(slug => publicDocSlug(slug, locale) + ".md")
+));
 
 export function parsePublicDocSource(source) {
   const match = /^([^/]+)\/([a-z0-9-]+)\.md$/.exec(source);
