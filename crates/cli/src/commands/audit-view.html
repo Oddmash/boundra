@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-JUz2V0jjxVGWphLY4l6FTMOyp8/exbTUD6yaHANnYjU='">
 <title>Boundra dependency audit</title>
 <style>
 /* audit theme */
@@ -22,6 +22,7 @@ label{display:block}select,input{font:inherit;max-width:100%;box-sizing:border-b
 <h1>Boundra dependency audit</h1>
 <!-- report -->
 </main>
+<!-- Update the script-src SHA-256 hash when changing the inline script. -->
 <script>
 const controls = document.querySelector('.filters');
 const search = document.querySelector('#search');
