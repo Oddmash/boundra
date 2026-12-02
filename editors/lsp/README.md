@@ -14,7 +14,7 @@ The server uses one explicitly selected, trusted workspace and one explicitly se
 
 - LSP 3.17 framed JSON-RPC over stdio, explicit single root, UTF-16 positions.
 - Initialize and shutdown requests, exit notification, document open/save/close. Only disk-backed files are analyzed. Unsaved edits, virtual documents, completion, hover, code actions and multiple roots are out of scope.
-- Open or save schedules a debounced full project scan. A newer event aborts the previous scan and suppresses stale results. Closing a document clears diagnostics for it. Invalid reports log an error instead of creating a false success state.
+- Open or save schedules a debounced full project scan. A newer event aborts the previous scan and suppresses stale results. Diagnostics are published per open document URI, including when two URIs refer to the same file. Closing a document clears its own diagnostics. Invalid reports log an error instead of creating a false success state.
 - Diagnostics use zero-based lines and column zero because the CLI does not expose columns. Full project checks remain required in CI.
 
 ## Evaluation and migration gates

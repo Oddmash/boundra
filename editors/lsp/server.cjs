@@ -51,23 +51,24 @@ function localPath(uri, root) {
 
 function createServer({ root, run, send, exit, debounce = 150 }) {
   let phase = "new";
-  const opened = new Map();
+  const openedByUri = new Map();
   const respond = (id, result) => send({jsonrpc:"2.0",id,result});
   const fail = (id, code, message) => send({jsonrpc:"2.0",id,error:{code,message}});
   const notify = (method, params) => send({jsonrpc:"2.0",method,params});
   const publish = (uri, diagnostics) => notify("textDocument/publishDiagnostics", {uri,diagnostics});
   const scheduler = createScheduler(run, result => {
     const grouped = new Map();
+    const openPaths = new Set(openedByUri.values());
     for (const item of result.diagnostics) {
       const path = localPath(pathToFileURL(item.file).href, root);
-      if (!path || !opened.has(path)) continue;
+      if (!path || !openPaths.has(path)) continue;
       const line = item.line - 1;
       const position = {line,character:0};
       const list = grouped.get(path) ?? [];
       list.push({range:{start:position,end:position},severity:1,code:item.rule,source:"Boundra",message:`${item.message}\n${item.suggestion}`});
       grouped.set(path,list);
     }
-    for (const [path, uri] of opened) publish(uri,grouped.get(path) ?? []);
+    for (const [uri, path] of openedByUri) publish(uri,grouped.get(path) ?? []);
     for (const error of result.errors) notify("window/logMessage",{type:1,message:error});
   },debounce);
   return {
@@ -91,10 +92,24 @@ function createServer({ root, run, send, exit, debounce = 150 }) {
       if (method === "shutdown" && phase === "ready" && id !== undefined) { phase = "shutdown"; scheduler.dispose(); respond(id,null); return; }
       if (phase !== "ready") { if (id !== undefined) fail(id,-32002,"Server not initialized or shut down"); return; }
       const uri = params?.textDocument?.uri;
-      const path = localPath(uri,root);
-      if (method === "textDocument/didOpen" && path) { opened.set(path,uri); scheduler.schedule(); return; }
-      if (method === "textDocument/didSave" && path && opened.has(path)) { scheduler.schedule(); return; }
-      if (method === "textDocument/didClose" && path && opened.has(path)) { publish(opened.get(path),[]); opened.delete(path); return; }
+      if (method === "textDocument/didClose" && openedByUri.delete(uri)) {
+        publish(uri, []);
+        return;
+      }
+      const path = localPath(uri, root);
+      if (method === "textDocument/didOpen" && path) {
+        openedByUri.set(uri, path);
+        scheduler.schedule();
+        return;
+      }
+      if (method === "textDocument/didSave" && path) {
+        for (const openPath of openedByUri.values()) {
+          if (openPath === path) {
+            scheduler.schedule();
+            return;
+          }
+        }
+      }
       if (id !== undefined) fail(id,-32601,"Method not supported in preview");
     },
     dispose() { scheduler.dispose(); }
