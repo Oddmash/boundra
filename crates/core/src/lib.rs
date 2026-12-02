@@ -188,7 +188,15 @@ pub struct CheckBoundariesConfig {
     pub policy: BoundaryPolicyConfig,
     pub deny_domain_dependencies: BTreeMap<String, Vec<String>>,
     pub additional_rules: Vec<String>,
+    pub additional_rule_severity: BTreeMap<String, RuleSeverity>,
     pub additional_rule_exceptions: Vec<RuleException>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleSeverity {
+    Error,
+    Warning,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,6 +283,7 @@ impl Default for CheckBoundariesConfig {
             policy: BoundaryPolicyConfig::default(),
             deny_domain_dependencies: BTreeMap::new(),
             additional_rules: Vec::new(),
+            additional_rule_severity: BTreeMap::new(),
             additional_rule_exceptions: Vec::new(),
         }
     }
@@ -413,6 +422,13 @@ fn validate_config(root: &Path, config: &BoundraConfig) -> io::Result<()> {
         }
     }
 
+    for rule in config.check_boundaries.additional_rule_severity.keys() {
+        if !additional.iter().any(|enabled| *enabled == rule) {
+            return invalid_data(format!(
+                "checkBoundaries.additionalRuleSeverity: rule '{rule}' must be enabled and optional"
+            ));
+        }
+    }
     let mut exceptions = std::collections::BTreeSet::new();
     for exception in &config.check_boundaries.additional_rule_exceptions {
         let valid_file = !exception.source_file.contains(['\\', ':', '*', '?', '\0'])
@@ -1035,6 +1051,9 @@ impl RawBoundraConfig {
         }
 
         if let Some(check_boundaries) = self.check_boundaries {
+            if let Some(severity) = check_boundaries.additional_rule_severity {
+                config.check_boundaries.additional_rule_severity = severity;
+            }
             if let Some(exceptions) = check_boundaries.additional_rule_exceptions {
                 config.check_boundaries.additional_rule_exceptions = exceptions
                     .into_iter()
@@ -1121,6 +1140,7 @@ struct RawCheckBoundariesConfig {
     deny_domain_dependencies: Option<BTreeMap<String, Vec<String>>>,
     #[serde(default, deserialize_with = "deserialize_additional_rules")]
     additional_rules: Option<Vec<String>>,
+    additional_rule_severity: Option<BTreeMap<String, RuleSeverity>>,
     #[serde(default, deserialize_with = "deserialize_additional_rule_exceptions")]
     additional_rule_exceptions: Option<Vec<RawRuleException>>,
 }

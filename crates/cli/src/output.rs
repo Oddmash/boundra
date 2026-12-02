@@ -45,14 +45,28 @@ mod report_tests {
     }
 }
 
-pub(crate) fn print_github(violations: &[Violation], coverage: BoundaryScanCoverage) {
-    if violations.is_empty() {
-        print_text(violations, coverage);
+fn labeled_results<'a>(
+    errors: &'a [Violation],
+    warnings: &'a [Violation],
+) -> impl Iterator<Item = (&'a Violation, &'static str)> {
+    errors
+        .iter()
+        .map(|item| (item, "error"))
+        .chain(warnings.iter().map(|item| (item, "warning")))
+}
+
+pub(crate) fn print_github(
+    violations: &[Violation],
+    warnings: &[Violation],
+    coverage: BoundaryScanCoverage,
+) {
+    if violations.is_empty() && warnings.is_empty() {
+        print_text(violations, warnings, coverage);
         return;
     }
-    for violation in violations {
+    for (violation, level) in labeled_results(violations, warnings) {
         println!(
-            "::error file={},line={},title={}::{}",
+            "::{level} file={},line={},title={}::{}",
             escape_property(&violation.file),
             violation.line,
             violation.rule,
@@ -84,17 +98,18 @@ fn artifact_uri(path: &str) -> String {
     uri
 }
 
-pub(crate) fn print_sarif(violations: &[Violation]) {
+pub(crate) fn print_sarif(violations: &[Violation], warnings: &[Violation]) {
     let rules = violations
         .iter()
+        .chain(warnings)
         .map(|v| v.rule.to_string())
         .collect::<std::collections::BTreeSet<_>>();
     let rule_list = rules
         .iter()
         .map(|rule| serde_json::json!({"id":rule,"name":rule}))
         .collect::<Vec<_>>();
-    let results = violations.iter().map(|v| serde_json::json!({
-        "ruleId":v.rule.to_string(), "level":"error", "message":{"text":format!("{}; {}",v.message,v.suggestion)},
+    let results = labeled_results(violations, warnings).map(|(v, level)| serde_json::json!({
+        "ruleId":v.rule.to_string(), "level":level, "message":{"text":format!("{}; {}",v.message,v.suggestion)},
         "locations":[{"physicalLocation":{"artifactLocation":{"uri":artifact_uri(&v.file)},"region":{"startLine":v.line.max(1)}}}]
     })).collect::<Vec<_>>();
     print_sarif_run(
@@ -144,6 +159,8 @@ impl CliDiagnostic {
 struct CheckBoundariesOutput<'a> {
     status: &'a str,
     violations: Vec<ViolationOutput<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<ViolationOutput<'a>>,
     meta: OutputMeta<'a>,
 }
 
@@ -207,7 +224,11 @@ pub(crate) fn print_error_json(command: &str, diagnostic: &CliDiagnostic) {
     );
 }
 
-pub(crate) fn print_text(violations: &[Violation], coverage: BoundaryScanCoverage) {
+pub(crate) fn print_text(
+    violations: &[Violation],
+    warnings: &[Violation],
+    coverage: BoundaryScanCoverage,
+) {
     println!(
         "Scanned {} source file(s) across {} analyzed domain(s)",
         coverage.scanned_file_count, coverage.analyzed_domain_count
@@ -219,13 +240,13 @@ pub(crate) fn print_text(violations: &[Violation], coverage: BoundaryScanCoverag
         println!("[WARNING] check-boundaries analyzed no domains");
     }
 
-    if violations.is_empty() {
-        println!("check-boundaries: OK (no violations)");
-        return;
-    }
-
-    for violation in violations {
-        println!("[BOUNDARY_VIOLATION] {}", violation.rule);
+    for (violation, level) in labeled_results(violations, warnings) {
+        let heading = if level == "warning" {
+            "BOUNDARY_WARNING"
+        } else {
+            "BOUNDARY_VIOLATION"
+        };
+        println!("[{heading}] {}", violation.rule);
         println!("file: {}", violation.file);
         println!("import: {}", violation.import_path);
         println!("line: {}", violation.line);
@@ -234,13 +255,32 @@ pub(crate) fn print_text(violations: &[Violation], coverage: BoundaryScanCoverag
         println!();
     }
 
+    if violations.is_empty() {
+        println!("check-boundaries: OK (no violations)");
+        return;
+    }
     println!(
         "check-boundaries: FAILED ({} violation(s))",
         violations.len()
     );
 }
 
-pub(crate) fn print_json(violations: &[Violation], coverage: BoundaryScanCoverage) {
+fn violation_output(violation: &Violation) -> ViolationOutput<'_> {
+    ViolationOutput {
+        rule: violation.rule.to_string(),
+        file: &violation.file,
+        line: violation.line,
+        import: &violation.import_path,
+        message: &violation.message,
+        suggestion: &violation.suggestion,
+    }
+}
+
+pub(crate) fn print_json(
+    violations: &[Violation],
+    warnings: &[Violation],
+    coverage: BoundaryScanCoverage,
+) {
     let status = if violations.is_empty() {
         "passed"
     } else {
@@ -248,17 +288,8 @@ pub(crate) fn print_json(violations: &[Violation], coverage: BoundaryScanCoverag
     };
     let output = CheckBoundariesOutput {
         status,
-        violations: violations
-            .iter()
-            .map(|violation| ViolationOutput {
-                rule: violation.rule.to_string(),
-                file: &violation.file,
-                line: violation.line,
-                import: &violation.import_path,
-                message: &violation.message,
-                suggestion: &violation.suggestion,
-            })
-            .collect(),
+        violations: violations.iter().map(violation_output).collect(),
+        warnings: warnings.iter().map(violation_output).collect(),
         meta: OutputMeta {
             command: "check-boundaries",
             violation_count: violations.len(),

@@ -82,4 +82,12 @@ function publishDiagnostics(collection, items, toUri, toDiagnostic) {
   for (const [file, diagnostics] of byFile) collection.set(toUri(file), diagnostics);
 }
 
-module.exports = { inside, findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics };
+function dependencyPreview(diagnostic) {
+  if (diagnostic?.source !== "Boundra" || diagnostic.code !== "BR-006" || typeof diagnostic.message !== "string") return;
+  const match = /^domain '([a-z0-9]+(?:-[a-z0-9]+)*)' imports undeclared dependency '([a-z0-9]+(?:-[a-z0-9]+)*)'(?:\n|$)/.exec(diagnostic.message);
+  if (!match || match[1] === match[2]) return;
+  const [, source, target] = match;
+  return { source, target };
+}
+
+module.exports = { dependencyPreview, inside, findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics };

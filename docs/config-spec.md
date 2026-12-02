@@ -128,8 +128,9 @@ Supported:
 - `capabilities.packages`: direct child under `paths.packages` to capability list
 - `capabilities.apps`: capabilities assigned to imports that resolve into `paths.apps`
 - `policy.shared.denyCapabilities`: capabilities that trigger BR-003 from `shared`
-- `additionalRuleExceptions`: optional array of objects with `rule`, `sourceFile`, `importPath`, and nonempty `reason`. The file is an exact normalized workspace-relative path and the import is the exact source specifier. Only enabled opt-in rule IDs are accepted; duplicate matches and malformed entries are rejected. Existing hard rules cannot be excepted.
-- `additionalRules`: optional list of additional error-level rule IDs (`BR-008`, `BR-009`, `BR-010`, `BR-012`). Defaults to empty. Unknown or duplicate rule IDs are rejected; built-in BR-001 through BR-007 remain unchanged.
+- `additionalRuleExceptions`: optional array of objects with `rule`, `sourceFile`, `importPath`, and nonempty `reason`. The file is an exact normalized workspace-relative path and the import is the exact source specifier. For BR-012, use the exact file path and the literal `<file-layout>` as `importPath`. Only enabled opt-in rule IDs are accepted; duplicate matches and malformed entries are rejected. Existing hard rules cannot be excepted.
+- `additionalRuleSeverity`: optional map from enabled additional rule IDs to `error` or `warning`. Rules default to `error`. Hard rule IDs and disabled rules are rejected. See ADR 0021.
+- `additionalRules`: optional list of additional rule IDs (`BR-008`, `BR-009`, `BR-010`, `BR-012`). Defaults to empty. Unknown or duplicate rule IDs are rejected; built-in BR-001 through BR-007 remain unchanged.
 - `denyDomainDependencies`: exact discovered source domain names mapped to denied target domains, e.g. `{"billing": ["shipping"]}`. This additive BR-007 policy rejects unknown domains, self-restrictions and repeated targets. It never overrides the built-in rules.
 
 External matchers match an exact package and its subpaths. A single trailing

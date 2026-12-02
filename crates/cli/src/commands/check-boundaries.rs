@@ -76,6 +76,15 @@ pub(crate) fn run(options: &CheckBoundariesOptions) -> i32 {
         config,
     ));
 
+    let (warnings, violations): (Vec<_>, Vec<_>) = violations.into_iter().partition(|violation| {
+        project
+            .config
+            .check_boundaries
+            .additional_rule_severity
+            .get(violation.rule.as_str())
+            == Some(&boundra_core::RuleSeverity::Warning)
+    });
+
     if let Some(minimum) = options
         .min_domains
         .filter(|&minimum| violations.is_empty() && coverage.analyzed_domain_count < minimum)
@@ -101,10 +110,10 @@ pub(crate) fn run(options: &CheckBoundariesOptions) -> i32 {
     }
 
     match options.format {
-        BoundaryFormat::Text => print_text(&violations, coverage),
-        BoundaryFormat::Json => print_json(&violations, coverage),
-        BoundaryFormat::Github => print_github(&violations, coverage),
-        BoundaryFormat::Sarif => print_sarif(&violations),
+        BoundaryFormat::Text => print_text(&violations, &warnings, coverage),
+        BoundaryFormat::Json => print_json(&violations, &warnings, coverage),
+        BoundaryFormat::Github => print_github(&violations, &warnings, coverage),
+        BoundaryFormat::Sarif => print_sarif(&violations, &warnings),
     }
 
     if violations.is_empty() {
