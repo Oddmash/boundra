@@ -56,6 +56,8 @@ During adoption, require the pilot domain with `--min-domains 1` once its manife
 
 For an existing manifest layout, fill in all three `publicApi` lists. Use an empty list for an unused layer so the analyzer does not fall back to the configured default paths. If an app uses workspace package specifiers, verify that the analyzer resolves them. For example, you can map the pilot's existing public paths in the root TypeScript configuration and confirm that a test removal from the manifest produces the expected diagnostic.
 
+Pin the same CLI version in local development and CI. For automated consumers, use the documented package entry points and compare the boundary report's `status`, `meta`, and `violations` fields after upgrading. Review `audit --dependency-plan` before using `--apply`. When an edge needs manual review, inspect its import sites and repeat the dry run after any changes. The [VueUse pilot](https://github.com/Oddmash/boundra/blob/main/docs/dogfooding-notes.md#2026-12-02-vueuse-workspace-adoption) walks through this migration on an existing TypeScript workspace. Keep integrations that need the [LSP preview](https://github.com/Oddmash/boundra/tree/main/editors/lsp) pinned to a tested revision.
+
 ## 3. Declare public interfaces
 
 The CLI owns initial scaffolding. Each domain manifest declares `name`, the relative public API paths, and `dependsOn`. For billing, `dependsOn: ["order"]` is the permitted relationship. A cross-domain import still needs a public entry point and must respect layers. Prefer importing from `shared/public`, `client/public`, or `server/public` rather than reaching past the interface.
