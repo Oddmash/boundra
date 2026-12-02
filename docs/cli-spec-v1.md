@@ -367,3 +367,24 @@ The repository must declare pnpm in `packageManager`, commit its lockfile, and
 install Boundra as a project dependency. The workflow checks the project on
 pull requests and requires at least one scanned domain. Save the output under
 `.github/workflows/` after reviewing it. The command writes only to stdout.
+
+### Dependency declaration reconciliation
+
+Run `boundra audit --dependency-plan [--root <path>] [--format text|json]` to
+review observed edges missing from domain manifests. The plan identifies edges
+that use a target's public API and rejects candidate edges with internal paths,
+explicit policy denials, or cycles against the declarations planned so far.
+Candidates are evaluated in source/target name order. A cycle rejection means
+the edge is incompatible with the earlier choices in that plan.
+
+A plan writes no files. Text output names the audited workspace and instructs
+you to run the shown `add-dependency` command from that directory. JSON
+includes the absolute `workspace_root` and an `apply_args` array for each
+proposed edge. Pass that array as separate CLI arguments, including its
+absolute `--root`. If the root cannot be represented as UTF-8, both JSON
+fields are null.
+
+The declaration command revalidates the current project. Re-run the audit after
+changing source or configuration. The plan rejects both HTML output and
+`--file-cycles`. Use ordinary audit mode for those reports. The plan only
+proposes missing declarations supported by scan evidence.
