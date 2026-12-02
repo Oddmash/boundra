@@ -1,7 +1,7 @@
 use boundra_core::{normalize_workspace_path, DomainRootIndex};
 use boundra_parser::ImportRecord;
 
-use crate::{resolve_import_path_with_context, BoundaryContext};
+use crate::{resolve_import_path_with_alias_fallback, BoundaryContext};
 
 /// A lexical workspace path and its deepest manifest-backed owner.
 pub struct ImportPath<'a> {
@@ -43,11 +43,26 @@ pub fn analyze_imports<'a>(
     imports: &'a [ImportRecord],
     context: &'a BoundaryContext,
 ) -> impl Iterator<Item = ImportFacts<'a>> + 'a {
+    analyze_imports_with_alias_fallback(imports, context, |_| None)
+}
+
+/// Refine lexical alias targets using workspace information available to the caller.
+#[doc(hidden)]
+pub fn analyze_imports_with_alias_fallback<'a>(
+    imports: &'a [ImportRecord],
+    context: &'a BoundaryContext,
+    mut fallback: impl FnMut(&str) -> Option<String> + 'a,
+) -> impl Iterator<Item = ImportFacts<'a>> + 'a {
     let index = DomainRootIndex::new(&context.domain_roots);
     imports.iter().map(move |record| ImportFacts {
         record,
         source: ImportPath::new(normalize_workspace_path(&record.source_file), &index),
-        target: resolve_import_path_with_context(&record.source_dir, &record.import_path, context)
-            .map(|target| ImportPath::new(target, &index)),
+        target: resolve_import_path_with_alias_fallback(
+            &record.source_dir,
+            &record.import_path,
+            context,
+            &mut fallback,
+        )
+        .map(|target| ImportPath::new(target, &index)),
     })
 }

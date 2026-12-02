@@ -11,10 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use boundra_parser::ImportScanReport;
-use boundra_rules::{analyze_imports, BoundaryContext};
+use boundra_rules::{BoundaryContext, ImportFacts};
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::{domain_coverage, WorkspaceAnalysis};
+use crate::analysis::{analyze_workspace_imports, domain_coverage, WorkspaceAnalysis};
 use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,7 +96,11 @@ struct AuditMeta {
     edge_count: usize,
 }
 
-fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditReport {
+fn build_report<'a>(
+    scan: &ImportScanReport,
+    context: &BoundaryContext,
+    imports: impl IntoIterator<Item = ImportFacts<'a>>,
+) -> AuditReport {
     let coverage = domain_coverage(&scan.scanned_files, context);
     let declared: BTreeSet<_> = context
         .domains
@@ -109,7 +113,7 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
         })
         .collect();
     let mut observed: BTreeMap<(&str, &str), Vec<ImportEvidence>> = BTreeMap::new();
-    for facts in analyze_imports(&scan.imports, context) {
+    for facts in imports {
         let Some(from) = facts.source.domain() else {
             continue;
         };
@@ -194,7 +198,13 @@ fn load_audit(root: &Path, file_cycles: bool) -> Result<LoadedAudit, (i32, CliDi
             "check source access and configured scan paths, then retry",
         )
     })?;
-    let mut report = build_report(&analysis.scan, &analysis.context);
+    let imports = analyze_workspace_imports(
+        &analysis.scan,
+        &analysis.context,
+        &analysis.config.include_extensions,
+        root,
+    );
+    let mut report = build_report(&analysis.scan, &analysis.context, imports);
     if file_cycles {
         report.file_cycles = Some(file_graph::analyze(
             &analysis.scan,
@@ -412,7 +422,11 @@ mod tests {
             ],
             scanned_file_count: 3,
         };
-        let report = build_report(&scan, &context);
+        let report = build_report(
+            &scan,
+            &context,
+            boundra_rules::analyze_imports(&scan.imports, &context),
+        );
         assert_eq!(report.meta.analyzed_domain_count, 2);
         assert_eq!(report.meta.scanned_file_count, 3);
         assert_eq!(report.edges.len(), 3);
@@ -426,6 +440,13 @@ mod tests {
         assert_eq!(report.edges[2].classification, Classification::ObservedOnly);
         assert_eq!(report.domains[2].scanned_file_count, 0);
         scan.imports.reverse();
-        assert_eq!(report, build_report(&scan, &context));
+        assert_eq!(
+            report,
+            build_report(
+                &scan,
+                &context,
+                boundra_rules::analyze_imports(&scan.imports, &context)
+            )
+        );
     }
 }

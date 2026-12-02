@@ -389,6 +389,13 @@ changing source or configuration. The plan rejects both HTML output and
 `--file-cycles`. Use ordinary audit mode for those reports. The plan only
 proposes missing declarations supported by scan evidence.
 
+For a workspace alias that lands on a directory, the boundary checker and
+dependency queries can use a single scanned `index.ts`, `index.tsx`,
+`index.js`, or `index.jsx` file when there is no
+competing file, directory package metadata, or symlink. A query shows the
+resolved index path in its evidence. The commands keep the lexical path when the
+directory itself is already public or the directory lookup is uncertain.
+
 After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
 the currently proposed declarations as a batch. The command refuses the batch
 when any edge requires manual review or when the manifest graph has changed

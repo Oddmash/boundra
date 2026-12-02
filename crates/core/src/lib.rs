@@ -538,8 +538,15 @@ fn load_domain_manifests(
         let domain_root = manifest_path
             .parent()
             .expect("a discovered manifest always has a parent");
-        let fallback_name = domain_root
-            .file_name()
+        let absolute_root;
+        let folder_name = match domain_root.file_name() {
+            Some(name) => Some(name),
+            None => {
+                absolute_root = absolute_normalized_path(domain_root)?;
+                absolute_root.file_name()
+            }
+        };
+        let fallback_name = folder_name
             .and_then(|name| name.to_str())
             .ok_or_else(|| {
                 io::Error::new(

@@ -1,5 +1,5 @@
 mod analysis;
-pub use analysis::{analyze_imports, ImportFacts, ImportPath};
+pub use analysis::{analyze_imports, analyze_imports_with_alias_fallback, ImportFacts, ImportPath};
 
 #[path = "transitive-policy.rs"]
 mod transitive_policy;
@@ -51,6 +51,15 @@ pub fn check_boundaries_with_config(
     context: &BoundaryContext,
     config: &CheckBoundariesConfig,
 ) -> Vec<Violation> {
+    check_analyzed_boundaries(analyze_imports(imports, context), context, config)
+}
+
+#[doc(hidden)]
+pub fn check_analyzed_boundaries<'a>(
+    imports: impl IntoIterator<Item = ImportFacts<'a>>,
+    context: &BoundaryContext,
+    config: &CheckBoundariesConfig,
+) -> Vec<Violation> {
     let mut violations = Vec::new();
 
     let exceptions: BTreeSet<_> = config
@@ -72,7 +81,7 @@ pub fn check_boundaries_with_config(
         && !config.deny_domain_dependencies.is_empty())
     .then(transitive_policy::ObservedDomains::default);
 
-    for facts in analyze_imports(imports, context) {
+    for facts in imports {
         let record = facts.record;
         let enabled = |rule: RuleCode| {
             config.additional_rules.iter().any(|id| id == rule.as_str())
@@ -315,6 +324,15 @@ pub fn resolve_import_path_with_context(
     import_path: &str,
     context: &BoundaryContext,
 ) -> Option<String> {
+    resolve_import_path_with_alias_fallback(source_dir, import_path, context, |_| None)
+}
+
+fn resolve_import_path_with_alias_fallback(
+    source_dir: &str,
+    import_path: &str,
+    context: &BoundaryContext,
+    fallback: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
     let domains_root = normalize_path(&context.domains_path);
     let normalized_import = normalize_path(import_path);
     if !domains_root.is_empty()
@@ -328,6 +346,7 @@ pub fn resolve_import_path_with_context(
     if !import_path.starts_with('.') {
         // A workspace-wide domains root has no prefix to distinguish aliases from direct paths.
         return resolve_aliased_import_path(import_path, &context.path_aliases)
+            .map(|target| fallback(&target).unwrap_or(target))
             .or_else(|| domains_root.is_empty().then_some(normalized_import));
     }
 
