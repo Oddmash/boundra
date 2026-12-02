@@ -317,3 +317,10 @@ separated by the existing parser; this is source dependency evidence, not a
 runtime cycle diagnosis. The group algorithm is iterative and linear in the
 number of graph vertices and edges after resolution and ordering. Findings are
 read-only; the exit code and normal audit output are unchanged.
+
+### Optional rule severity
+
+Optional rule warnings appear in text, GitHub annotations and SARIF. JSON
+includes a `warnings` array only when present. Warnings do not enter
+`violations`, change `meta.violation_count`, or cause a failing exit on their
+own. The scan's coverage requirement still applies.

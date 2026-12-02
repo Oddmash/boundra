@@ -4,6 +4,8 @@ Astro prerenders the landing and documentation pages without client-side applica
 
 The boundary demonstration prerenders the released Oddmash UI Button for pause and next. Its product-specific scene controller enables the buttons and updates their labels after script initialization. The controls stay hidden without JavaScript, while the first example remains readable. Keep shared component behavior and tokens separate from the demonstration's Boundra-specific diagram and motion.
 
+The landing opts into Oddmash UI’s soft corner profile for the hero actions and quick-start panels. These scopes preserve the existing control size, while the surrounding site retains its corner treatment.
+
 The landing keeps a dark backing behind its sticky header slot, with a light content canvas below the hero. Desktop documentation sidebars reserve a stable header offset and retain their internal scroll position when following a document link. The footer owns the shared GitHub and npm platform links.
 
 From this directory use the pinned pnpm version and run `pnpm install --frozen-lockfile`, then `pnpm run dev` or `pnpm run build`. CI uploads only `dist/`. The site has its own workspace and lockfile to isolate its dependencies from the published runtime and CLI workspace.
