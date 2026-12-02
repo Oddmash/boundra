@@ -1,3 +1,6 @@
+#[path = "transitive-policy.rs"]
+mod transitive_policy;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use boundra_core::{
@@ -60,6 +63,13 @@ pub fn check_boundaries_with_config(
         })
         .collect();
 
+    let mut observed = (config
+        .additional_rules
+        .iter()
+        .any(|id| id == RuleCode::Br011.as_str())
+        && !config.deny_domain_dependencies.is_empty())
+    .then(transitive_policy::ObservedDomains::default);
+
     for record in imports {
         let enabled = |rule: RuleCode| {
             config.additional_rules.iter().any(|id| id == rule.as_str())
@@ -103,6 +113,20 @@ pub fn check_boundaries_with_config(
         let (target_domain, target_layer) =
             parse_domain_path_with_context(&target, context, &domain_index)
                 .unwrap_or((String::new(), Layer::Unknown));
+
+        if let Some(graph) = &mut observed {
+            if !source_domain.is_empty()
+                && !target_domain.is_empty()
+                && source_domain != target_domain
+            {
+                graph.remember(
+                    &source_domain,
+                    &target_domain,
+                    record,
+                    enabled(RuleCode::Br011),
+                );
+            }
+        }
 
         if config
             .deny_domain_dependencies
@@ -237,7 +261,47 @@ pub fn check_boundaries_with_config(
         }
     }
 
+    if let Some(graph) = observed {
+        graph.report(&config.deny_domain_dependencies, &mut violations);
+    }
     violations
+}
+
+pub fn check_domain_source_layout(
+    files: &[String],
+    context: &BoundaryContext,
+    config: &CheckBoundariesConfig,
+) -> Vec<Violation> {
+    let rule = RuleCode::Br012;
+    if !config.additional_rules.iter().any(|id| id == rule.as_str()) {
+        return Vec::new();
+    }
+
+    const EVIDENCE: &str = "<file-layout>";
+    let index = DomainRootIndex::new(&context.domain_roots);
+    let exceptions: BTreeSet<_> = config
+        .additional_rule_exceptions
+        .iter()
+        .filter(|entry| entry.rule == rule.as_str() && entry.import_path == EVIDENCE)
+        .map(|entry| entry.source_file.as_str())
+        .collect();
+    files
+        .iter()
+        .filter_map(|file| {
+            if exceptions.contains(file.as_str()) {
+                return None;
+            }
+            let (domain, layer) = parse_domain_path_with_context(file, context, &index)?;
+            (layer == Layer::Unknown && context.domains.contains_key(&domain)).then(|| Violation {
+                rule,
+                file: file.clone(),
+                line: 1,
+                import_path: EVIDENCE.to_owned(),
+                message: format!("source file belongs to an unknown layer of domain '{domain}'"),
+                suggestion: "move the file into client, server, shared, mcp or tests".to_owned(),
+            })
+        })
+        .collect()
 }
 
 pub fn resolve_import_path(source_dir: &str, import_path: &str) -> Option<String> {

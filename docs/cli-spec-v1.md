@@ -263,7 +263,7 @@ Git references or failed/empty scans return 2. Nothing is modified.
 ## 4. Rule explanations
 
 `boundra explain BR-001 [--format text|json]` explains a built-in boundary
-rule without loading a workspace. Rule codes BR-001 through BR-010 are accepted
+rule without loading a workspace. Rule codes BR-001 through BR-012 are accepted
 case-insensitively. Text includes the cause, valid and invalid examples, and
 resolution guidance. JSON contains `rule`, `title`, `description`, `reason`,
 `invalid_example`, `valid_example`, `suggestion`, and `meta.command`. Unknown
@@ -307,7 +307,9 @@ strongly connected groups of scanned source files, including self-imports.
 File targets use the existing workspace alias resolver, then an exact scanned
 path or a unique extension/index candidate from the configured extensions. A
 fallback remains unresolved if an existing file outside the scan could also
-match the import. Relative imports that leave the workspace are unresolved.
+match the import. Unscanned symbolic links or candidates reached through such links
+also keep the fallback unresolved without probing the link destination. Relative
+imports that leave the workspace are unresolved.
 Ambiguous and unresolved or external import records are counted but never
 invented as edges. The report includes the source import lines for each internal
 edge in a cyclic group. Type-only and runtime import references are not
@@ -322,6 +324,49 @@ Optional rule warnings appear in text, GitHub annotations and SARIF. JSON
 includes a `warnings` array only when present. Warnings do not enter
 `violations`, change `meta.violation_count`, or cause a failing exit on their
 own. The scan's coverage requirement still applies.
+
+### Read-only architecture queries
+
+- `boundra stats [--root <path>] [--format text|json]` summarizes scan coverage,
+  relationship classifications, and incoming/outgoing declared and observed
+  coupling per domain. A relationship that is both declared and observed
+  contributes to each respective count.
+- `boundra why <from> <to> [--root <path>] [--format text|json]` shows one
+  shortest directed domain path over the union of declared and observed edges,
+  including each step's classification and source evidence. Equal-length paths
+  are resolved by domain name. A missing path is a successful result with an
+  empty path. Unknown domains produce an input error.
+- `boundra diff <before-audit.json> <after-audit.json> [--format text|json]`
+  compares two reports saved with `boundra audit --format json`. It lists added
+  or removed domains and changes to the presence or classification of domain
+  edges. Import line movement, evidence-only edits, coverage-only changes and
+  optional file-cycle data do not change the diff. Snapshots must retain the
+  metadata produced by `audit`, including the scan coverage fields. Snapshot
+  paths are relative to the current directory unless absolute.
+
+These queries are read-only. A completed report exits 0 regardless of findings.
+Invalid commands, snapshots, configuration or domain names exit 2, and failures
+to scan live sources exit 3. Paths and counts reflect audit coverage and lexical
+resolution. Use `check-boundaries` for enforcement and `impact` for its existing
+declared-graph contract.
+
+### Offline dependency report
+
+Save a standalone report with `boundra audit --format html --file-cycles > audit.html`.
+Open the file in a browser to search domain names, filter relationship kinds, and
+expand a relationship to see source evidence. Domain coverage shows files scanned
+and observed incoming/outgoing relationship counts. The optional cycle section
+reports ambiguous and unresolved or external file imports separately from domain
+relationships. No network connection is needed. Text and JSON remain available
+for terminal and automation workflows.
+
+### GitHub Actions template
+
+Run `boundra ci-template` to print a GitHub Actions workflow for a pnpm project.
+The repository must declare pnpm in `packageManager`, commit its lockfile, and
+install Boundra as a project dependency. The workflow checks the project on
+pull requests and requires at least one scanned domain. Save the output under
+`.github/workflows/` after reviewing it. The command writes only to stdout.
 
 ### Dependency declaration reconciliation
 

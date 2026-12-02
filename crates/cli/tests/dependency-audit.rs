@@ -83,6 +83,19 @@ fn audit_reports_dependency_drift_without_changing_workspace() {
     assert_eq!(report["edges"][2]["classification"], "observed_only");
     assert_eq!(run(&["audit", "--format=json"]).stdout, output.stdout);
     assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("observed_only"));
+    let html = run(&["audit", "--file-cycles", "--format=html"]);
+    assert!(html.status.success());
+    let page = String::from_utf8(html.stdout).unwrap();
+    for expected in [
+        "Content-Security-Policy",
+        "data-kind=\"declared_and_observed\"",
+        "data-kind=\"declared_only\"",
+        "data-kind=\"observed_only\"",
+        "File-cycle evidence",
+        "unresolved or external",
+    ] {
+        assert!(page.contains(expected), "{expected}");
+    }
     assert_eq!(fs::read_to_string(&file).unwrap(), source);
     assert_eq!(
         run(&["check-boundaries", "--format", "json"]).status.code(),
@@ -231,6 +244,201 @@ fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
 }
 
 #[test]
+fn architecture_queries_report_coupling_paths_and_snapshot_changes() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-queries-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    let add_domain = |name: &str, depends_on: &[&str], source: &str| {
+        let domain = root.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(domain.join("shared/main.ts"), source).unwrap();
+        fs::write(domain.join("domain.json"), serde_json::json!({
+            "name": name, "publicApi": {"client": [], "server": [], "shared": ["./shared/main.ts"]},
+            "dependsOn": depends_on,
+        }).to_string()).unwrap();
+    };
+    add_domain(
+        "alpha",
+        &["beta", "gamma"],
+        "import '../../beta/shared/main';\n",
+    );
+    add_domain("beta", &[], "import '../../omega/shared/main';\n");
+    add_domain("gamma", &["omega"], "export {};\n");
+    add_domain("omega", &[], "import '../../alpha/shared/main';\n");
+    add_domain("isolated", &[], "export {};\n");
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    let read = |args: &[&str]| {
+        let output = run(args);
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let stats = read(&["stats", "--format=json"]);
+    assert_eq!(stats["domain_count"], 5);
+    assert_eq!(stats["scanned_file_count"], 5);
+    assert_eq!(
+        stats["relationships"],
+        serde_json::json!({
+            "declared_only": 2, "observed_only": 2, "declared_and_observed": 1
+        })
+    );
+    assert_eq!(
+        stats["domains"]["alpha"],
+        serde_json::json!({
+            "scanned_files": 1, "declared_incoming": 0, "declared_outgoing": 2,
+            "observed_incoming": 1, "observed_outgoing": 1
+        })
+    );
+
+    let path = read(&["why", "alpha", "omega", "--format", "json"]);
+    assert_eq!(path["path"].as_array().unwrap().len(), 2);
+    assert_eq!(path["path"][0]["to"], "beta");
+    assert_eq!(path["path"][1]["classification"], "observed_only");
+    assert_eq!(
+        path["path"][1]["evidence"][0]["file"],
+        "domains/beta/shared/main.ts"
+    );
+    assert_eq!(
+        read(&["why", "alpha", "isolated", "--format=json"])["path"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        run(&["why", "alpha", "unknown", "--format=json"])
+            .status
+            .code(),
+        Some(2)
+    );
+
+    fs::write(
+        root.join("before.json"),
+        run(&["audit", "--format=json", "--file-cycles"]).stdout,
+    )
+    .unwrap();
+    fs::remove_dir_all(root.join("domains/isolated")).unwrap();
+    add_domain("new-domain", &[], "export {};\n");
+    add_domain(
+        "alpha",
+        &["beta", "gamma"],
+        "import '../../omega/shared/main';\n",
+    );
+    add_domain("omega", &[], "export {};\n");
+    fs::write(
+        root.join("after.json"),
+        run(&["audit", "--format=json"]).stdout,
+    )
+    .unwrap();
+    let diff_args = ["diff", "before.json", "after.json", "--format=json"];
+    assert_eq!(
+        read(&diff_args),
+        serde_json::json!({
+            "command": "diff", "added_domains": ["new-domain"], "removed_domains": ["isolated"],
+            "edges": [
+                {"from": "alpha", "to": "beta", "before": "declared_and_observed", "after": "declared_only"},
+                {"from": "alpha", "to": "omega", "before": null, "after": "observed_only"},
+                {"from": "omega", "to": "alpha", "before": "observed_only", "after": null},
+            ],
+        })
+    );
+    assert_eq!(run(&diff_args).stdout, run(&diff_args).stdout);
+    let text = run(&["diff", "before.json", "after.json"]);
+    assert!(String::from_utf8_lossy(&text.stdout).contains("3 changed relationships"));
+    fs::write(root.join("invalid.json"), "{}").unwrap();
+    let invalid = run(&["diff", "after.json", "invalid.json", "--format=json"]);
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&invalid.stdout).unwrap()["meta"]["command"],
+        "diff"
+    );
+    for field in ["scanned_file_count", "analyzed_domain_count"] {
+        let mut incomplete: Value =
+            serde_json::from_slice(&fs::read(root.join("before.json")).unwrap()).unwrap();
+        incomplete["meta"].as_object_mut().unwrap().remove(field);
+        fs::write(root.join("incomplete.json"), incomplete.to_string()).unwrap();
+        let output = run(&["diff", "incomplete.json", "after.json", "--format=json"]);
+        assert_eq!(output.status.code(), Some(2));
+        let diagnostic: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(diagnostic["errors"][0]["code"], "CLI-001");
+        assert!(diagnostic["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains(field));
+    }
+
+    for shell in ["bash", "zsh", "fish"] {
+        let output = run(&["completions", shell]);
+        let completion = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            completion.contains("stats")
+                && completion.contains("why")
+                && completion.contains("diff")
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn audit_file_cycles_does_not_probe_symlink_targets() {
+    use std::os::unix::fs::symlink;
+
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-cycle-symlink-{}-{id}", std::process::id())),
+    );
+    let root = workspace.0.join("project");
+    let outside = workspace.0.join("outside.ts");
+    fs::create_dir_all(root.join("domains")).unwrap();
+    fs::create_dir_all(root.join("src/b")).unwrap();
+    fs::write(root.join("src/a.ts"), "import './b';\n").unwrap();
+    fs::write(root.join("src/b/index.ts"), "import '../a';\n").unwrap();
+    fs::write(&outside, "export {};\n").unwrap();
+    symlink(&outside, root.join("src/b.ts")).unwrap();
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"ignore":["src/b.ts"]}}"#,
+    )
+    .unwrap();
+
+    let audit = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["audit", "--file-cycles", "--format=json", "--root"])
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let present = audit();
+    fs::remove_file(outside).unwrap();
+    let absent = audit();
+    assert_eq!(present, absent);
+    assert_eq!(absent["file_cycles"]["groups"], serde_json::json!([]));
+    assert_eq!(
+        absent["file_cycles"]["unresolved_or_external_import_count"],
+        1
+    );
+}
+
+#[test]
 fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes() {
     let id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -285,6 +493,12 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
     let help = String::from_utf8(help.stdout).unwrap();
     assert!(help.contains("[--file-cycles | --dependency-plan [--apply]]"));
     assert!(help.contains("Review the read-only dependency plan"));
+    let rejected_format = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(["audit", "--dependency-plan", "--format=html"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert_eq!(rejected_format.status.code(), Some(2));
     let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
     let candidates = plan["candidates"].as_array().unwrap();
     assert_eq!(candidates.len(), 4);

@@ -2,24 +2,35 @@
 mod dependency_plan;
 #[path = "file-graph.rs"]
 mod file_graph;
+#[path = "audit-html.rs"]
+mod html;
+#[path = "architecture-query.rs"]
+pub(crate) mod query;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use boundra_core::{load_project_model, normalize_workspace_path, DomainRootIndex};
 use boundra_parser::{collect_imports_with_report, ImportScanReport, ScanOptions};
 use boundra_rules::{resolve_import_path_with_context, BoundaryContext};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AuditOptions {
     pub(crate) root: PathBuf,
-    pub(crate) format: OutputFormat,
+    pub(crate) format: AuditFormat,
     pub(crate) file_cycles: bool,
     pub(crate) dependency_plan: bool,
     pub(crate) apply_dependency_plan: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AuditFormat {
+    Text,
+    Json,
+    Html,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -31,13 +42,13 @@ struct AuditReport {
     file_cycles: Option<file_graph::FileCycleReport>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct DomainCoverage {
     name: String,
     scanned_file_count: usize,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct DependencyEdge {
     from: String,
     to: String,
@@ -45,7 +56,7 @@ struct DependencyEdge {
     evidence: Vec<ImportEvidence>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Classification {
     DeclaredAndObserved,
@@ -63,7 +74,7 @@ impl Classification {
     }
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 struct ImportEvidence {
     file: String,
     line: usize,
@@ -71,9 +82,15 @@ struct ImportEvidence {
     resolved_path: String,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum AuditCommand {
+    Audit,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct AuditMeta {
-    command: &'static str,
+    command: AuditCommand,
     scanned_file_count: usize,
     analyzed_domain_count: usize,
     edge_count: usize,
@@ -160,7 +177,7 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
         })
         .collect();
     let meta = AuditMeta {
-        command: "audit",
+        command: AuditCommand::Audit,
         scanned_file_count: scan.scanned_file_count,
         analyzed_domain_count: domains
             .iter()
@@ -176,41 +193,44 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
     }
 }
 
-pub(crate) fn run(options: &AuditOptions) -> i32 {
-    let project = match load_project_model(&options.root) {
-        Ok(project) => project,
-        Err(err) => {
-            report_error(
-                options,
-                &CliDiagnostic::new(
-                    "PROJECT-001",
-                    format!("failed to load project: {err}"),
-                    "fix the reported config or domain manifest and retry",
-                )
-                .with_context("root", options.root.display().to_string()),
-            );
-            return 2;
-        }
-    };
+struct LoadedAudit {
+    report: AuditReport,
+    context: BoundaryContext,
+    denied: BTreeMap<String, Vec<String>>,
+    manifest_file: String,
+}
+
+fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliDiagnostic)> {
+    load_audit(root, file_cycles).map(|audit| audit.report)
+}
+
+fn load_audit(root: &Path, file_cycles: bool) -> Result<LoadedAudit, (i32, CliDiagnostic)> {
+    let project = load_project_model(root).map_err(|err| {
+        (
+            2,
+            CliDiagnostic::new(
+                "PROJECT-001",
+                format!("failed to load project: {err}"),
+                "fix the reported config or domain manifest and retry",
+            )
+            .with_context("root", root.display().to_string()),
+        )
+    })?;
     let scan_options = ScanOptions {
-        include_extensions: project.config.check_boundaries.include_extensions.clone(),
-        ignore: project.config.check_boundaries.ignore.clone(),
+        include_extensions: project.config.check_boundaries.include_extensions,
+        ignore: project.config.check_boundaries.ignore,
     };
-    let scan = match collect_imports_with_report(&options.root, &scan_options) {
-        Ok(scan) => scan,
-        Err(err) => {
-            report_error(
-                options,
-                &CliDiagnostic::new(
-                    "PROJECT-002",
-                    format!("failed to scan project: {err}"),
-                    "check source access and configured scan paths, then retry",
-                )
-                .with_context("root", options.root.display().to_string()),
-            );
-            return 3;
-        }
-    };
+    let scan = collect_imports_with_report(root, &scan_options).map_err(|err| {
+        (
+            3,
+            CliDiagnostic::new(
+                "PROJECT-002",
+                format!("failed to scan project: {err}"),
+                "check source access and configured scan paths, then retry",
+            )
+            .with_context("root", root.display().to_string()),
+        )
+    })?;
     let context = BoundaryContext {
         apps_path: project.config.paths.apps,
         domains_path: project.config.paths.domains,
@@ -220,16 +240,44 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
         path_aliases: project.path_aliases,
     };
     let mut report = build_report(&scan, &context);
-    if options.dependency_plan {
-        let result = dependency_plan::run(
-            &report,
+    if file_cycles {
+        report.file_cycles = Some(file_graph::analyze(
+            &scan,
             &context,
-            &project.config.check_boundaries.deny_domain_dependencies,
-            options.format,
-            options.apply_dependency_plan.then_some((
-                options.root.as_path(),
-                project.config.domain.manifest_file.as_str(),
-            )),
+            &scan_options.include_extensions,
+            root,
+        ));
+    }
+    Ok(LoadedAudit {
+        report,
+        context,
+        denied: project.config.check_boundaries.deny_domain_dependencies,
+        manifest_file: project.config.domain.manifest_file,
+    })
+}
+
+pub(crate) fn run(options: &AuditOptions) -> i32 {
+    let audit = match load_audit(&options.root, options.file_cycles) {
+        Ok(audit) => audit,
+        Err((code, diagnostic)) => {
+            report_error(options, &diagnostic);
+            return code;
+        }
+    };
+    if options.dependency_plan {
+        let format = if options.format == AuditFormat::Json {
+            OutputFormat::Json
+        } else {
+            OutputFormat::Text
+        };
+        let result = dependency_plan::run(
+            &audit.report,
+            &audit.context,
+            &audit.denied,
+            format,
+            options
+                .apply_dependency_plan
+                .then_some((options.root.as_path(), audit.manifest_file.as_str())),
         );
         if let Err((code, message)) = result {
             report_error(
@@ -244,20 +292,14 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
         }
         return 0;
     }
-    if options.file_cycles {
-        report.file_cycles = Some(file_graph::analyze(
-            &scan,
-            &context,
-            &scan_options.include_extensions,
-            &options.root,
-        ));
-    }
+    let report = audit.report;
     match options.format {
-        OutputFormat::Json => println!(
+        AuditFormat::Html => println!("{}", html::render(&report)),
+        AuditFormat::Json => println!(
             "{}",
             serde_json::to_string_pretty(&report).expect("serialize dependency audit")
         ),
-        OutputFormat::Text => {
+        AuditFormat::Text => {
             println!(
                 "Dependency audit: {} edges, {} files, {}/{} domains analyzed",
                 report.meta.edge_count,
@@ -307,8 +349,8 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
 
 fn report_error(options: &AuditOptions, diagnostic: &CliDiagnostic) {
     match options.format {
-        OutputFormat::Text => print_error(diagnostic),
-        OutputFormat::Json => print_error_json("audit", diagnostic),
+        AuditFormat::Text | AuditFormat::Html => print_error(diagnostic),
+        AuditFormat::Json => print_error_json("audit", diagnostic),
     }
 }
 

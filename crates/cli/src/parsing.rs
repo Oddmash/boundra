@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use crate::commands::add_dependency::AddDependencyOptions;
-use crate::commands::audit::AuditOptions;
+use crate::commands::audit::query::{Query, QueryOptions};
+use crate::commands::audit::{AuditFormat, AuditOptions};
 use crate::commands::baseline::{BaselineAction, BaselineOptions};
 use crate::commands::changed::ChangedOptions;
 use crate::commands::check_boundaries::CheckBoundariesOptions;
@@ -21,8 +22,10 @@ use crate::util::is_kebab_case;
 pub(crate) enum Command {
     AddDependency(AddDependencyOptions),
     Audit(AuditOptions),
+    Query(QueryOptions),
     Baseline(BaselineOptions),
     Changed(ChangedOptions),
+    CiTemplate,
     CheckBoundaries(CheckBoundariesOptions),
     CreateDomain(CreateDomainOptions),
     GraphDomains(GraphDomainsOptions),
@@ -67,6 +70,7 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
         }
         "init" => Ok(Command::Init(parse_init_options(&args[1..])?)),
         "audit" => Ok(Command::Audit(parse_audit_options(&args[1..])?)),
+        "stats" | "why" | "diff" => parse_query_options(command, &args[1..]).map(Command::Query),
         "doctor" => Ok(Command::Doctor(parse_doctor_options(&args[1..])?)),
         "explain" => Ok(Command::Explain(parse_explain_options(&args[1..])?)),
         "impact" => Ok(Command::Impact(parse_impact_options(&args[1..])?)),
@@ -78,6 +82,8 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
             [flag, root] if flag == "--root" && !root.is_empty() => Ok(Command::Mcp(root.into())),
             _ => Err("mcp requires --root <workspace-path>".into()),
         },
+        "ci-template" if args.len() == 1 => Ok(Command::CiTemplate),
+        "ci-template" => Err("ci-template does not accept options".into()),
         "completions" => match &args[1..] {
             [shell] => crate::commands::completions::Shell::parse(shell).map(Command::Completions),
             _ => Err("completions requires exactly one shell: bash, zsh or fish".into()),
@@ -88,13 +94,58 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
     }
 }
 
+fn parse_query_options(command: &str, args: &[String]) -> Result<QueryOptions, String> {
+    let mut format = OutputFormat::Text;
+    let mut root = PathBuf::from(".");
+    let mut operands = Vec::new();
+    let mut arguments = args.iter().map(String::as_str);
+    while let Some(argument) = arguments.next() {
+        if !argument.starts_with('-') {
+            operands.push(argument);
+            continue;
+        }
+        let (flag, inline) = argument
+            .split_once('=')
+            .map_or((argument, None), |(flag, value)| (flag, Some(value)));
+        if flag != "--format" && (flag != "--root" || command == "diff") {
+            return Err(format!("unknown option: {flag}"));
+        }
+        let value = inline
+            .or_else(|| arguments.next())
+            .filter(|value| !value.is_empty() && !value.starts_with("--"))
+            .ok_or_else(|| format!("missing value for {flag}"))?;
+        match flag {
+            "--root" => root = value.into(),
+            _ => format = parse_output_format(value)?,
+        }
+    }
+    let query = match (command, operands.as_slice()) {
+        ("stats", []) => Query::Stats { root },
+        ("why", [from, to]) if is_kebab_case(from) && is_kebab_case(to) && from != to => {
+            Query::Why {
+                root,
+                from: (*from).into(),
+                to: (*to).into(),
+            }
+        }
+        ("diff", [before, after]) if !before.is_empty() && !after.is_empty() => Query::Diff {
+            before: (*before).into(),
+            after: (*after).into(),
+        },
+        ("stats", _) => return Err("stats does not accept positional arguments".into()),
+        ("why", _) => return Err("why requires two distinct kebab-case domain names".into()),
+        _ => return Err("diff requires before and after audit JSON snapshot paths".into()),
+    };
+    Ok(QueryOptions { query, format })
+}
+
 fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     let mut options = AuditOptions {
         file_cycles: false,
         dependency_plan: false,
         apply_dependency_plan: false,
         root: PathBuf::from("."),
-        format: OutputFormat::Text,
+        format: AuditFormat::Text,
     };
     let mut index = 0;
     while index < args.len() {
@@ -134,13 +185,24 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
         }
         match key {
             "--root" => options.root = PathBuf::from(value),
-            "--format" => options.format = parse_output_format(value)?,
+            "--format" => {
+                options.format = match value {
+                    "html" => AuditFormat::Html,
+                    _ => match parse_output_format(value)? {
+                        OutputFormat::Text => AuditFormat::Text,
+                        OutputFormat::Json => AuditFormat::Json,
+                    },
+                };
+            }
             _ => return Err(format!("unknown option: {key}")),
         }
         index += 1;
     }
     if options.file_cycles && options.dependency_plan {
         return Err("--file-cycles and --dependency-plan are mutually exclusive".into());
+    }
+    if options.dependency_plan && options.format == AuditFormat::Html {
+        return Err("--dependency-plan supports text and JSON formats".into());
     }
     if options.apply_dependency_plan && !options.dependency_plan {
         return Err("--apply requires --dependency-plan".into());
