@@ -6,6 +6,12 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-02
+
+### Added
+
+- Apply reviewed dependency declarations as a batch with `boundra audit --dependency-plan --apply`. The command verifies manifest ownership and access controls before staging content.
+
 ## [0.12.1] - 2026-12-02
 
 ### Fixed
