@@ -10,11 +10,11 @@ pub(crate) mod query;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use boundra_core::{load_project_model, normalize_workspace_path, DomainRootIndex};
-use boundra_parser::{collect_imports_with_report, ImportScanReport, ScanOptions};
-use boundra_rules::{resolve_import_path_with_context, BoundaryContext};
+use boundra_parser::ImportScanReport;
+use boundra_rules::{analyze_imports, BoundaryContext};
 use serde::{Deserialize, Serialize};
 
+use crate::analysis::{domain_coverage, WorkspaceAnalysis};
 use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,20 +96,7 @@ struct AuditMeta {
 }
 
 fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditReport {
-    let index = DomainRootIndex::new(&context.domain_roots);
-    let mut coverage: BTreeMap<_, usize> = context
-        .domains
-        .keys()
-        .map(|name| (name.as_str(), 0))
-        .collect();
-    for file in &scan.scanned_files {
-        if let Some((domain, _)) = index.find(&normalize_workspace_path(file)) {
-            if let Some(count) = coverage.get_mut(domain) {
-                *count += 1;
-            }
-        }
-    }
-
+    let coverage = domain_coverage(&scan.scanned_files, context);
     let declared: BTreeSet<_> = context
         .domains
         .iter()
@@ -121,17 +108,14 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
         })
         .collect();
     let mut observed: BTreeMap<(&str, &str), Vec<ImportEvidence>> = BTreeMap::new();
-    for record in &scan.imports {
-        let source = normalize_workspace_path(&record.source_file);
-        let Some((from, _)) = index.find(&source) else {
+    for facts in analyze_imports(&scan.imports, context) {
+        let Some(from) = facts.source.domain() else {
             continue;
         };
-        let Some(target) =
-            resolve_import_path_with_context(&record.source_dir, &record.import_path, context)
-        else {
+        let Some(target) = facts.target else {
             continue;
         };
-        let Some((to, _)) = index.find(&target) else {
+        let Some(to) = target.domain() else {
             continue;
         };
         if from == to {
@@ -141,10 +125,10 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
             .entry((from, to))
             .or_default()
             .push(ImportEvidence {
-                file: source,
-                line: record.line,
-                import: record.import_path.clone(),
-                resolved_path: target,
+                file: facts.source.into_path(),
+                line: facts.record.line,
+                import: facts.record.import_path.clone(),
+                resolved_path: target.into_path(),
             });
     }
 
@@ -168,20 +152,18 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
             }
         })
         .collect();
-    let domains: Vec<_> = coverage
-        .into_iter()
-        .map(|(name, scanned_file_count)| DomainCoverage {
-            name: name.to_owned(),
-            scanned_file_count,
+    let domains = context
+        .domains
+        .keys()
+        .map(|name| DomainCoverage {
+            name: name.clone(),
+            scanned_file_count: coverage.get(name.as_str()).copied().unwrap_or_default(),
         })
         .collect();
     let meta = AuditMeta {
         command: AuditCommand::Audit,
         scanned_file_count: scan.scanned_file_count,
-        analyzed_domain_count: domains
-            .iter()
-            .filter(|domain| domain.scanned_file_count > 0)
-            .count(),
+        analyzed_domain_count: coverage.len(),
         edge_count: edges.len(),
     };
     AuditReport {
@@ -203,53 +185,26 @@ fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliD
 }
 
 fn load_audit(root: &Path, file_cycles: bool) -> Result<LoadedAudit, (i32, CliDiagnostic)> {
-    let project = load_project_model(root).map_err(|err| {
-        (
-            2,
-            CliDiagnostic::new(
-                "PROJECT-001",
-                format!("failed to load project: {err}"),
-                "fix the reported config or domain manifest and retry",
-            )
-            .with_context("root", root.display().to_string()),
+    let analysis = WorkspaceAnalysis::load(root).map_err(|error| {
+        error.diagnostic(
+            root,
+            "fix the reported config or domain manifest and retry",
+            "check source access and configured scan paths, then retry",
         )
     })?;
-    let scan_options = ScanOptions {
-        include_extensions: project.config.check_boundaries.include_extensions,
-        ignore: project.config.check_boundaries.ignore,
-    };
-    let scan = collect_imports_with_report(root, &scan_options).map_err(|err| {
-        (
-            3,
-            CliDiagnostic::new(
-                "PROJECT-002",
-                format!("failed to scan project: {err}"),
-                "check source access and configured scan paths, then retry",
-            )
-            .with_context("root", root.display().to_string()),
-        )
-    })?;
-    let context = BoundaryContext {
-        apps_path: project.config.paths.apps,
-        domains_path: project.config.paths.domains,
-        packages_path: project.config.paths.packages,
-        domains: project.domains,
-        domain_roots: project.domain_roots,
-        path_aliases: project.path_aliases,
-    };
-    let mut report = build_report(&scan, &context);
+    let mut report = build_report(&analysis.scan, &analysis.context);
     if file_cycles {
         report.file_cycles = Some(file_graph::analyze(
-            &scan,
-            &context,
-            &scan_options.include_extensions,
+            &analysis.scan,
+            &analysis.context,
+            &analysis.config.include_extensions,
             root,
         ));
     }
     Ok(LoadedAudit {
         report,
-        context,
-        denied: project.config.check_boundaries.deny_domain_dependencies,
+        context: analysis.context,
+        denied: analysis.config.deny_domain_dependencies,
     })
 }
 
