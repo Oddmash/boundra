@@ -935,6 +935,21 @@ fn dependency_plan_batch_apply_requires_explicit_intent_and_is_idempotent() {
     };
     assert_eq!(run(&["audit", "--apply"]).status.code(), Some(2));
     let args = ["audit", "--dependency-plan", "--apply", "--format=json"];
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = root.join("domains/billing/domain.json");
+        let before = fs::read(&path).unwrap();
+        let permissions = path.metadata().unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o460)).unwrap();
+        // A privileged test process can write regardless of the owner mode.
+        if fs::OpenOptions::new().write(true).open(&path).is_err() {
+            assert_eq!(run(&args).status.code(), Some(3));
+            assert_eq!(fs::read(&path).unwrap(), before);
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o460);
+        }
+        fs::set_permissions(path, permissions).unwrap();
+    }
     let applied = run(&args);
     assert!(
         applied.status.success(),
