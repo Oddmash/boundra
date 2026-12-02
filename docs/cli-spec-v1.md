@@ -350,6 +350,16 @@ to scan live sources exit 3. Paths and counts reflect audit coverage and lexical
 resolution. Use `check-boundaries` for enforcement and `impact` for its existing
 declared-graph contract.
 
+### Offline dependency report
+
+Save a standalone report with `boundra audit --format html --file-cycles > audit.html`.
+Open the file in a browser to search domain names, filter relationship kinds, and
+expand a relationship to see source evidence. Domain coverage shows files scanned
+and observed incoming/outgoing relationship counts. The optional cycle section
+reports ambiguous and unresolved or external file imports separately from domain
+relationships. No network connection is needed. Text and JSON remain available
+for terminal and automation workflows.
+
 ### GitHub Actions template
 
 Run `boundra ci-template` to print a GitHub Actions workflow for a pnpm project.

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Boundra dependency audit</title>
+<style>
+/* audit theme */
+body{max-width:var(--audit-body-max-width);margin:auto;padding:var(--audit-body-padding);color:var(--audit-body-color);background:var(--audit-body-background);font:var(--audit-body-font-size)/var(--audit-body-line-height) system-ui,sans-serif}
+h1,h2{line-height:var(--audit-heading-line-height)}
+details{border:var(--audit-detail-border);border-radius:var(--audit-detail-radius);padding:var(--audit-detail-padding);margin:var(--audit-detail-margin);overflow-wrap:anywhere}
+summary{cursor:pointer}summary::marker{color:var(--audit-focus-color)}
+.filters{display:flex;flex-wrap:wrap;gap:var(--audit-filter-gap)}
+label{display:block}select,input{font:inherit;max-width:100%;box-sizing:border-box}
+:focus-visible{outline:var(--audit-focus-width) solid var(--audit-focus-color);outline-offset:var(--audit-focus-offset)}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Boundra dependency audit</h1>
+<!-- report -->
+</main>
+<script>
+const controls = document.querySelector('.filters');
+const search = document.querySelector('#search');
+const kind = document.querySelector('#kind');
+const rows = [...document.querySelectorAll('[data-edge]')];
+const status = document.querySelector('#results');
+function filter() {
+  const query = search.value.trim().toLowerCase();
+  let shown = 0;
+  for (const row of rows) {
+    row.hidden = (query !== '' && !row.dataset.edge.includes(query))
+      || (kind.value !== '' && row.dataset.kind !== kind.value);
+    if (!row.hidden) shown++;
+  }
+  status.textContent = `${shown} of ${rows.length} relationships`;
+}
+search.addEventListener('input', filter);
+kind.addEventListener('change', filter);
+controls.hidden = false;
+filter();
+</script>
+</body>
+</html>
