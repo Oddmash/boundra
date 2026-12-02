@@ -251,3 +251,5 @@ Boundra のプロジェクトモデルに影響するのは `compilerOptions.pat
 `additionalRules` は `BR-008`、`BR-009`、`BR-010`, `BR-011` を指定する任意の配列です。既定値は空で、不明または重複した ID は拒否します。既存の規則は変更されません。
 
 `additionalRuleExceptions` は有効な追加規則の `rule`、正確な `sourceFile`、`importPath`、空でない `reason` を指定します。重複、不正なパス、既定規則の例外は拒否します。
+
+`additionalRuleSeverity` は有効な追加規則の重大度を `error` または `warning` に設定します。既定値は `error` です。既定の境界規則の ID と、`additionalRules` で有効にしていない追加規則の ID は指定できません。

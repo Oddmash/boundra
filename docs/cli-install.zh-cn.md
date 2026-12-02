@@ -2,7 +2,7 @@
 
 ## npm 包（推荐）
 
-`boundra` 包包含对应原生 CLI 的跨平台启动器。首次调用会下载 GitHub Release 压缩包、验证其 SHA-256 校验和并缓存二进制文件。
+`boundra` 包包含对应原生 CLI 的跨平台启动器。首次调用会下载 GitHub Release 压缩包并验证 SHA-256 校验和。解压完成后才会将二进制文件放入缓存，因此多个进程首次同时运行时可以共用缓存。
 
 ```bash
 pnpm add boundra zod

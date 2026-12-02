@@ -148,6 +148,8 @@ suggestion: move contract/type to shared or call via public API.
 - BR-010: 공통 패키지는 도메인의 선언된 공개 API만 참조합니다.
 - BR-011: 금지된 대상 도메인까지 이어지는 두 단계 이상의 실제 import 경로를 보고합니다.
 
+BR-011은 출발 도메인과 금지된 대상 도메인 사이에서 실제 임포트로 연결되는 최단 경로 하나를 보고합니다. 경로는 두 단계 이상이어야 하며, 길이가 같으면 도메인 이름순으로 선택합니다. 진단은 첫 임포트를 가리킵니다. 첫 임포트와 정확히 일치하는 예외를 추가해도 다른 임포트 또는 다른 첫 단계에서 도달할 수 있으면 진단이 남을 수 있습니다. 직접 임포트는 BR-007이 별도로 검사합니다.
+
 `checkBoundaries.additionalRules`로 개별 활성화합니다. 기본값은 빈 배열이며 BR-001~007은 유지됩니다.
 
 `additionalRuleExceptions`는 활성화된 추가 규칙의 `rule`, 정확한 `sourceFile`, `importPath`, 비어 있지 않은 `reason`을 지정합니다. 중복, 비정상 경로 및 기본 규칙 예외는 거부합니다.
