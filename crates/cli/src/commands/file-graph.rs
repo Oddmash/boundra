@@ -97,6 +97,27 @@ fn leaves_workspace(source_dir: &str, import: &str) -> bool {
     false
 }
 
+fn could_shadow_fallback(root: &Path, candidate: &str) -> bool {
+    let mut components = Path::new(candidate).components().peekable();
+    let mut path = root.to_path_buf();
+    while let Some(component) = components.next() {
+        let Component::Normal(name) = component else {
+            return false;
+        };
+        path.push(name);
+        match path.symlink_metadata() {
+            Ok(metadata) if metadata.file_type().is_symlink() => return true,
+            Ok(metadata) if components.peek().is_none() => return metadata.is_file(),
+            Ok(metadata) if !metadata.is_dir() => return false,
+            Ok(_) => {}
+            Err(error) => {
+                return !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
+            }
+        }
+    }
+    false
+}
+
 pub(super) fn analyze(
     scan: &ImportScanReport,
     context: &BoundaryContext,
@@ -119,19 +140,7 @@ pub(super) fn analyze(
     let mut ambiguous = 0;
     let mut unresolved = 0;
     let mut resolved = 0;
-    let unscanned_file_exists = |candidate: &str| {
-        let relative = Path::new(candidate);
-        if !relative
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        {
-            return false;
-        }
-        match root.join(relative).metadata() {
-            Ok(metadata) => metadata.is_file(),
-            Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
-        }
-    };
+    let unscanned_file_exists = |candidate: &str| could_shadow_fallback(root, candidate);
     for record in &scan.imports {
         let source = normalize_workspace_path(&record.source_file);
         let Some(&from) = index.get(source.as_str()) else {
