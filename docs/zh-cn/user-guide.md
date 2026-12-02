@@ -2,9 +2,9 @@
 
 <a id="boundra-user-guide"></a>
 
-[English](user-guide.md) · [한국어](user-guide.ko.md) · [日本語](user-guide.ja.md)
+[English](../en/user-guide.md) · [한국어](../ko/user-guide.md) · [日本語](../ja/user-guide.md)
 
-Boundra 将 Rust 源代码架构检查器与不依赖特定框架的 TypeScript 契约运行时结合起来。本指南基于公开版本 v0.9.0 的行为，不要求使用新的框架、托管服务或自动生成的 API 服务器。
+Boundra 将 Rust 源代码架构检查器与不依赖特定框架的 TypeScript 契约运行时结合起来。从小范围领域试点开始，确认扫描覆盖后再扩大范围。此流程不要求使用新的框架、托管服务或自动生成的 API 服务器。
 
 <a id="1-install-and-verify"></a>
 <a id="1-安装"></a>
@@ -60,7 +60,7 @@ pnpm exec boundra migrate --from src --format json
 pnpm exec boundra check-boundaries --format json --min-domains 1
 ```
 
-试点领域的清单准备好后，使用 `--min-domains 1` 确认它已纳入扫描。如果领域或扩展名未被覆盖，或存在无法解析的路径别名，即使没有诊断，检查范围也有限。请使用文档列出的包入口。参阅[配置规范](config-spec.zh-cn.md)、[包和框架 API](framework-surface.zh-cn.md)及[发布说明](https://github.com/Oddmash/boundra/releases)。
+试点领域的清单准备好后，使用 `--min-domains 1` 确认它已纳入扫描。如果领域或扩展名未被覆盖，或存在无法解析的路径别名，即使没有诊断，检查范围也有限。请使用文档列出的包入口。参阅[配置规范](config-spec.md)、[包和框架 API](framework-surface.md)及[发布说明](https://github.com/Oddmash/boundra/releases)。
 
 为现有布局添加清单时，请明确填写 `publicApi` 的三个列表。未使用的层应设为空列表，以免分析器采用配置中的默认路径。如果应用按工作区包名导入，请验证分析器能够解析这些导入。例如，在根目录的 TypeScript 配置中映射试点领域的现有公开路径，再从清单中临时移除一项，确认分析器给出预期的诊断。
 
@@ -130,7 +130,7 @@ const order = await getOrder(client, { orderId: "order-001" });
 console.log(order);
 ```
 
-空的订单 ID 应当在调用传输之前因 RUNTIME-001 而被拒绝。无效的结果则应当因 RUNTIME-002 而被拒绝。仓库中提交的 [order-billing 示例](../examples/order-billing) 综合演示了查询、变更和路由；安装工作区依赖和 Rust 后，可在 Boundra 仓库中执行 `pnpm verify-example`。
+空的订单 ID 应当在调用传输之前因 RUNTIME-001 而被拒绝。无效的结果则应当因 RUNTIME-002 而被拒绝。仓库中提交的 [order-billing 示例](../../examples/order-billing) 综合演示了查询、变更和路由；安装工作区依赖和 Rust 后，可在 Boundra 仓库中执行 `pnpm verify-example`。
 
 <a id="5-connect-an-actual-backend"></a>
 <a id="5-http-与框架集成"></a>

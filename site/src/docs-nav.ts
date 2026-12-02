@@ -1,10 +1,10 @@
 import type { MarkdownInstance } from 'astro';
 import type { LandingLocale } from './landing-copy';
 import { docCopy } from './doc-ui-copy';
-import { groups } from './docs-inventory.mjs';
+import { groups, publicDocSource, publicDocSlug, publicSlugs } from './docs-inventory.mjs';
 
 const docs = import.meta.glob<MarkdownInstance<Record<string, unknown>>>('../../docs/**/*.md', { eager: true });
-const documents = new Map(Object.entries(docs).map(([path, document]) => [path.replace(/^.*?\/docs\//, '').replace(/\.md$/, ''), document]));
+const documents = new Map(Object.entries(docs).map(([path, document]) => [path.replace(/^.*?\/docs\//, ''), document]));
 
 export { groups } from './docs-inventory.mjs';
 
@@ -14,8 +14,7 @@ export const docPath = (base: string, slug: string, locale: LandingLocale): stri
   const root = slug.replace(/\.(?:ko|ja|zh-cn)$/, '');
   if (!root) return docsHome(base, locale);
   if (root === 'example') return docsHome(base, locale) + 'example/';
-  const translated = root + (locale === 'en' ? '' : '.' + locale);
-  return documents.has(translated) ? base + 'docs/' + translated + '/' : undefined;
+  if (publicSlugs.includes(root) && documents.has(publicDocSource(root, locale))) return base + 'docs/' + publicDocSlug(root, locale) + '/';
 };
 
 export function localGroups(base: string, locale: LandingLocale) {
@@ -25,7 +24,7 @@ export function localGroups(base: string, locale: LandingLocale) {
       const href = docPath(base, slug, locale);
       if (!href) return [];
       const localized = slug === 'example' ? docCopy[locale].example :
-        documents.get(slug + (locale === 'en' ? '' : '.' + locale))?.getHeadings().find(heading => heading.depth === 1)?.text ?? label;
+        documents.get(publicDocSource(slug, locale))?.getHeadings().find(heading => heading.depth === 1)?.text ?? label;
       return [{ slug, label: locale === 'en' ? label : localized, href }];
     }),
   })).filter(group => group.items.length);

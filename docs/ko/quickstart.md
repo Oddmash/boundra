@@ -48,4 +48,4 @@ pnpm exec boundra graph-domains --format mermaid
 pnpm exec boundra check-boundaries --root . --format json
 ```
 
-계약의 소유권은 `docs/contract-schema-spec.md`, 네이티브 CLI 설치는 `docs/cli-install.md`를 참조하세요.
+계약의 소유권은 [`contract-schema-spec.md`](contract-schema-spec.md), 네이티브 CLI 설치는 [`cli-install.md`](cli-install.md)를 참조하세요.

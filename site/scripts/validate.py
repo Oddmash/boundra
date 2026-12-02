@@ -52,7 +52,7 @@ for locale in ('', '.ko', '.ja', '.zh-cn'):
 
 docs_root = Path(__file__).resolve().parents[2] / 'docs'
 locales = ('ko', 'ja', 'zh-cn')
-reference_sets = []
+english_slugs = {path.stem for path in (docs_root / 'en').glob('*.md') if path.stem != 'readme'}
 
 
 def code_blocks(text):
@@ -64,16 +64,16 @@ def code_blocks(text):
 
 for locale in locales:
     references = {
-        path.name.removesuffix(f'.{locale}.md'): path
-        for path in docs_root.glob(f'*.{locale}.md')
+        path.stem: path
+        for path in (docs_root / locale).glob('*.md')
+        if path.stem != 'readme'
     }
-    reference_sets.append(set(references))
+    assert set(references) == english_slugs, (locale, 'reference localization coverage differs')
     for slug, translated in references.items():
-        original = (docs_root / f'{slug}.md').read_text(encoding='utf-8')
+        original = (docs_root / 'en' / f'{slug}.md').read_text(encoding='utf-8')
         content = translated.read_text(encoding='utf-8')
         assert code_blocks(original) == code_blocks(content), (slug, locale, 'code example mismatch')
         assert root / 'docs' / f'{slug}.{locale}' / 'index.html' in pages
-assert reference_sets[0] == reference_sets[1] == reference_sets[2], 'reference localization coverage differs'
 
 scripts = Path(__file__).resolve().parent
 subprocess.run(['node', '--test', str(scripts / 'public-docs.test.mjs')], check=True)

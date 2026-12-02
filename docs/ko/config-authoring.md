@@ -79,4 +79,4 @@ boundra.config.json
 
 향후 계획된 설정 필드는 CLI에서 사용하기 전까지 의도적으로 `BoundraConfig`에 포함하지 않습니다. 이를 통해 Boundra에서 조용히 무시할 설정을 TypeScript가 허용하는 일을 방지합니다.
 
-기본값 및 네이티브 검증 규칙은 `docs/config-spec.md`를 참조하세요.
+기본값 및 네이티브 검증 규칙은 [`config-spec.md`](config-spec.md)를 참조하세요.

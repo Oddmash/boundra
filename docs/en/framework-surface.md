@@ -118,7 +118,7 @@ export const createInvoiceRoute = defineRoute({
 ```
 
 Zod authors schemas, while the runtime depends only on a structural `parse`
-contract. See `docs/contract-schema-spec.md` and ADR 0002.
+contract. See [`contract-schema-spec.md`](contract-schema-spec.md) and ADR 0002.
 
 ## 6. Dogfooding Rule
 

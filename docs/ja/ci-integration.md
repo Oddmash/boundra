@@ -25,7 +25,7 @@ jobs:
       - run: pnpm exec boundra check-boundaries --root . --format json
 ```
 
-npm プロジェクトでは最後の2つのコマンドを `npm ci` と `npx boundra check-boundaries --root . --format json` に置き換えてください。ネイティブランチャーは初回使用時に対応するリリース済み CLI を取得します。オフラインや未対応プラットフォームの要件については [インストール](cli-install.md) を参照してください。公開版 v0.6.0 では空のスキャンも警告付きで成功することがあります。JSON のカバレッジ数を確認し、プロジェクトでドメインの最小数が必要なら [ユーザーガイド](user-guide.md) のカバレッジチェックを使用してください。
+npm プロジェクトでは最後の2つのコマンドを `npm ci` と `npx boundra check-boundaries --root . --format json` に置き換えてください。ネイティブランチャーは初回使用時に対応するリリース済み CLI を取得します。オフラインや未対応プラットフォームの要件については [インストール](cli-install.md) を参照してください。公開版 v0.6.0 では空のスキャンも警告付きで成功することがあります。JSON のカバレッジ数を確認し、プロジェクトでドメインの最小数が必要なら [ユーザーガイド](../en/user-guide.md) のカバレッジチェックを使用してください。
 
 ## Boundra リポジトリの検証
 

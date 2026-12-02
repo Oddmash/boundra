@@ -115,7 +115,7 @@ export const createInvoiceRoute = defineRoute({
 });
 ```
 
-Zod 用于编写 Schema，运行时只依赖结构化的 `parse` 契约。参阅 `docs/contract-schema-spec.md` 和 ADR 0002。
+Zod 用于编写 Schema，运行时只依赖结构化的 `parse` 契约。参阅 [`contract-schema-spec.md`](contract-schema-spec.md) 和 ADR 0002。
 
 ## 6. 自用验证规则
 

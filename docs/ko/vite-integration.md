@@ -26,4 +26,4 @@ export default defineConfig({
 
 프로덕션 빌드에는 오버레이를 삽입하지 않습니다. npm 실행기를 통해 네이티브 CLI가 해석되지 않는 통제된 개발 또는 테스트 환경에서만 `cliPath`를 사용하세요.
 
-렌더러 자체는 프레임워크 중립적이며 `boundra/ui`에 있습니다. 처리된 오류 및 Next.js 통합에 대해서는 [`error-view.md`](./error-view.md)를 참조하세요.
+렌더러 자체는 프레임워크 중립적이며 `boundra/ui`에 있습니다. 처리된 오류 및 Next.js 통합에 대해서는 [`error-view.md`](error-view.md)를 참조하세요.

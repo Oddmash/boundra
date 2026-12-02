@@ -86,4 +86,4 @@ Planned config fields are deliberately excluded from `BoundraConfig` until the
 CLI consumes them. This prevents TypeScript from accepting configuration that
 Boundra would silently ignore.
 
-See `docs/config-spec.md` for defaults and native validation rules.
+See [`config-spec.md`](config-spec.md) for defaults and native validation rules.

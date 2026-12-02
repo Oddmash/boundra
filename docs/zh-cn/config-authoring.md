@@ -73,4 +73,4 @@ boundra.config.json
 
 计划中的配置字段会有意从 `BoundraConfig` 排除，直到 CLI 开始使用它们。这避免 TypeScript 接受被 Boundra 静默忽略的配置。
 
-默认值和原生验证规则请参阅 `docs/config-spec.md`。
+默认值和原生验证规则请参阅 [`config-spec.md`](config-spec.md)。

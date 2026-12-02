@@ -1,8 +1,8 @@
 # Boundra ユーザーガイド
 
-[English](user-guide.md) · [한국어](user-guide.ko.md) · [简体中文](user-guide.zh-cn.md)
+[English](../en/user-guide.md) · [한국어](../ko/user-guide.md) · [简体中文](../zh-cn/user-guide.md)
 
-Boundra は Rust によるソースアーキテクチャのチェッカーと、フレームワークに依存しない TypeScript の契約ランタイムを組み合わせたツールです。このガイドは公開版 v0.9.0 の挙動を対象としています。新たなフレームワーク、ホスティングサービス、自動 API サーバーを前提とするものではありません。
+Boundra は Rust によるソースアーキテクチャのチェッカーと、フレームワークに依存しない TypeScript の契約ランタイムを組み合わせたツールです。小さなドメインから始め、検査範囲を確認しながら適用先を広げてください。新たなフレームワーク、ホスティングサービス、自動 API サーバーを前提とするものではありません。
 
 ## 1. インストール
 
@@ -52,7 +52,7 @@ pnpm exec boundra migrate --from src --format json
 pnpm exec boundra check-boundaries --format json --min-domains 1
 ```
 
-試験ドメインのマニフェストを準備したら、`--min-domains 1` で解析に含まれることを確かめます。ドメインや拡張子が対象外だったり、エイリアスを解決できなかったりすると、診断がなくても確認できた範囲は限られます。文書化されたパッケージのエントリーポイントを使用してください。[設定仕様](config-spec.ja.md)、[パッケージとフレームワーク API](framework-surface.ja.md)、[リリースノート](https://github.com/Oddmash/boundra/releases)を参照してください。
+試験ドメインのマニフェストを準備したら、`--min-domains 1` で解析に含まれることを確かめます。ドメインや拡張子が対象外だったり、エイリアスを解決できなかったりすると、診断がなくても確認できた範囲は限られます。文書化されたパッケージのエントリーポイントを使用してください。[設定仕様](config-spec.md)、[パッケージとフレームワーク API](framework-surface.md)、[リリースノート](https://github.com/Oddmash/boundra/releases)を参照してください。
 
 既存の構成にマニフェストを追加する場合は、`publicApi` の三つのリストをすべて記述します。使わないレイヤーは空のリストにして、設定の既定パスが適用されないようにします。アプリがワークスペースのパッケージ名でインポートする場合は、アナライザーが対象を解決できるか確認してください。例えば、ルートの TypeScript 設定に試験対象の公開パスを指定し、マニフェストからその一つを一時的に外して、想定した診断が出ることを確認できます。
 
@@ -117,7 +117,7 @@ const order = await getOrder(client, { orderId: "order-001" });
 console.log(order);
 ```
 
-空の注文 ID はトランスポートを呼び出す前に RUNTIME-001 で拒否されるはずです。不正な結果は RUNTIME-002 で拒否されるはずです。コミット済みの [order-billing サンプル](../examples/order-billing) ではクエリ、ミューテーション、ルートを組み合わせて動作させます。Boundra のリポジトリでは、ワークスペースの依存関係と Rust をインストールした後に `pnpm verify-example` を実行します。
+空の注文 ID はトランスポートを呼び出す前に RUNTIME-001 で拒否されるはずです。不正な結果は RUNTIME-002 で拒否されるはずです。コミット済みの [order-billing サンプル](../../examples/order-billing) ではクエリ、ミューテーション、ルートを組み合わせて動作させます。Boundra のリポジトリでは、ワークスペースの依存関係と Rust をインストールした後に `pnpm verify-example` を実行します。
 
 <span id="5-http-とフレームワーク"></span>
 
