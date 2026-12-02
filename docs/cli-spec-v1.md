@@ -403,8 +403,14 @@ since planning. Boundra manifest writers hold a workspace lock during writes.
 Wait for other writers to finish before retrying. After an interrupted writer,
 confirm it has exited before removing a leftover `.boundra-dependency.lock`.
 
-The command stages both the replacement and original bytes before writing.
-If a write fails, it restores earlier changes when their files still contain
-the applied bytes. When a restore fails, the diagnostic gives the retained
-original file path for manual recovery. Avoid editing manifests with external
-tools during a batch. A successful repeat has zero pending declarations.
+The command first verifies that the staged files can retain the originals'
+ownership and access controls. It stops before writing manifest contents when
+these controls cannot be matched. This can occur with a custom ACL or a
+filesystem that cannot report the necessary access metadata.
+
+After that preflight, the command stages the original and replacement bytes.
+If a replacement fails, it restores earlier changes when both their contents
+and access controls still match. When a restore fails, the diagnostic gives
+the retained original file path for manual recovery. Avoid editing manifests
+with external tools during a batch. A successful repeat has zero pending
+declarations.
