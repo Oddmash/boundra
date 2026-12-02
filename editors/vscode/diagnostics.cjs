@@ -87,7 +87,7 @@ function dependencyPreview(diagnostic) {
   const match = /^domain '([a-z0-9]+(?:-[a-z0-9]+)*)' imports undeclared dependency '([a-z0-9]+(?:-[a-z0-9]+)*)'(?:\n|$)/.exec(diagnostic.message);
   if (!match || match[1] === match[2]) return;
   const [, source, target] = match;
-  return { source, target, command: `pnpm exec boundra add-dependency ${source}/${target}` };
+  return { source, target };
 }
 
 module.exports = { dependencyPreview, inside, findRoot, findLauncher, decodeReport, runCheck, createScheduler, publishDiagnostics };
