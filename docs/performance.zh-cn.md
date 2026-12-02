@@ -42,3 +42,5 @@ CI 运行 1,000 文件的冒烟基准测试，并刻意使用较宽松的上限�
 每个候选发行版本应重新运行基准测试，并在对应发行说明中记录存在实质变化的结果。不要将不同硬件的结果视为等价而直接比较。Linux CI 通过 `/usr/bin/time` 报告峰值 RSS。
 
 无法获取资源使用量时，可通过 `--no-rss` 不调用 `/usr/bin/time` 并仅测量实际耗时。RSS 显示为 null，不应用于内存回归比较。
+
+每次扫描预先计算 ignore 模式的边界字符串。运行 `cargo test --release -p boundra-parser compare_ignore_matcher_performance -- --ignored --nocapture` 比较匹配器 CPU 开销，运行 `BOUNDRA_PROFILE_FILES=10000 cargo test --release -p boundra-cli --test analysis-profile -- --ignored --nocapture` 测量项目加载、扫描与规则评估。本地 darwin-arm64 合成环境（100 个域、10,000 个模块）中，后续扫描中位数从 416.28ms 变为 378.47ms。100,000 路径匹配器单独比较为 132–153ms 与 5.6–6.4ms。这些是探索性数据，并非整体性能或 RSS 保证。

@@ -45,6 +45,10 @@ pub fn run(args: &[String]) -> i32 {
         Command::Query(options) => commands::audit::query::run(&options),
         Command::Baseline(options) => commands::baseline::run(&options),
         Command::Changed(options) => commands::changed::run(&options),
+        Command::CiTemplate => {
+            print!("{}", include_str!("commands/github-ci-template.yml"));
+            0
+        }
         Command::Completions(shell) => commands::completions::run(shell),
         Command::CheckBoundaries(options) => commands::check_boundaries::run(&options),
         Command::CreateDomain(options) => commands::create_domain::run(&options),
@@ -78,6 +82,7 @@ fn requests_format(args: &[String], format: &str) -> bool {
 
 pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
+    "ci-template",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
     "audit [--root <path>] [--format text|json|html] [--file-cycles]",
     "stats [--root <path>] [--format text|json]",

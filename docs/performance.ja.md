@@ -42,3 +42,5 @@ CI は意図的に余裕のある上限を使用し、1,000ファイルのスモ
 各リリース候補でベンチマークを再実行し、重要な結果の変化を対応するリリースノートに記録してください。異なるハードウェアの結果を同等のものとして比較しないでください。Linux CI は `/usr/bin/time` を通じて最大 RSS を報告します。
 
 リソース使用量を取得できない環境では `--no-rss` を指定し、`/usr/bin/time` を使わずに実時間のみを測定できます。RSS は null となり、メモリ回帰比較には使用しないでください。
+
+走査ごとに ignore パターンの境界文字列を事前計算します。`cargo test --release -p boundra-parser compare_ignore_matcher_performance -- --ignored --nocapture` でマッチャー単体、`BOUNDRA_PROFILE_FILES=10000 cargo test --release -p boundra-cli --test analysis-profile -- --ignored --nocapture` でロード、走査、規則評価を測定します。ローカル darwin-arm64 の100ドメイン・10,000モジュールの合成環境では、ウォーム走査の中央値は416.28msから378.47msへ変化しました。100,000パスの単体比較は132〜153ms対5.6〜6.4msです。探索的な測定で、全体性能や RSS を保証しません。
