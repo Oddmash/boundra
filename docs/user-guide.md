@@ -2,7 +2,7 @@
 
 [한국어](user-guide.ko.md) · [日本語](user-guide.ja.md) · [简体中文](user-guide.zh-cn.md)
 
-Boundra combines a Rust source architecture checker with a framework-neutral TypeScript contract runtime. This guide uses public v0.7.0 behavior. It does not assume a new framework, hosted service, or automatic API server.
+Boundra combines a Rust source architecture checker with a framework-neutral TypeScript contract runtime. This guide uses public v0.9.0 behavior. It does not assume a new framework, hosted service, or automatic API server.
 
 ## 1. Install and verify
 
@@ -42,6 +42,19 @@ The intended dependency is billing → order. Order must not depend back on bill
 | domains/order/shared/ | Pure contracts and schemas |
 | domains/commerce/billing/ | A nested domain with its own manifest |
 | packages/ | Reusable workspace packages |
+
+### Evaluate an existing layout
+
+Use `migrate` to inventory a source directory before changing the application. The report lists candidate roots and scan warnings without editing files. Replace `src` with an existing source directory such as `apps` or `packages`. Choose one pilot domain, point `paths.apps`, `paths.domains`, and `paths.packages` at the actual layout, and declare only intentional public entry points. Branch-based upgrades start with the current lockfile and a saved JSON report. Pin the target `boundra` version, review its release notes, then repeat the same scan and compare the coverage counts and diagnostics. Run your usual typecheck, tests, and framework build.
+
+```sh
+pnpm exec boundra migrate --from src --format json
+pnpm exec boundra check-boundaries --format json --min-domains 1
+```
+
+During adoption, require the pilot domain with `--min-domains 1` once its manifest is ready. A clean report with missing domains, extensions, or unresolved aliases gives limited coverage. Use the documented package entry points and avoid importing from internal distribution paths. See [configuration](config-spec.md), [package and framework API](framework-surface.md), and the [release notes](https://github.com/Oddmash/boundra/releases).
+
+For an existing manifest layout, fill in all three `publicApi` lists. Use an empty list for an unused layer so the analyzer does not fall back to the configured default paths. If an app uses workspace package specifiers, verify that the analyzer resolves them. For example, you can map the pilot's existing public paths in the root TypeScript configuration and confirm that a test removal from the manifest produces the expected diagnostic.
 
 ## 3. Declare public interfaces
 
