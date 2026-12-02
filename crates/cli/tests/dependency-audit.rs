@@ -562,8 +562,10 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
     }
     let help = run_plan(&["audit", "--help"]);
     assert!(help.status.success());
-    assert!(String::from_utf8_lossy(&help.stdout)
-        .contains("[--file-cycles | --dependency-plan [--apply]]"));
+    let help = String::from_utf8_lossy(&help.stdout);
+    assert!(help.contains("[--file-cycles | --dependency-plan [--apply]]"));
+    assert!(help.contains("updates domain manifests under an exclusive workspace lock"));
+    assert!(help.contains("needs manual review"));
 
     let caller = root.join("other workspace");
     let mut caller_manifests = Vec::new();

@@ -403,7 +403,9 @@ since planning. Boundra manifest writers lock the workspace coordination
 file `.boundra-dependency.lock` during writes. The operating system releases
 the lock when the command exits, including after interruption. Keep the
 empty coordination file in place so concurrent commands use the same lock.
-Wait for an active writer to finish before retrying.
+A writer with read access to an existing coordination file can lock it on
+supported filesystems without modifying its permissions. Wait for an active
+writer to finish before retrying.
 
 The command first checks that the caller can open each original for writing
 and that the staged files can retain the originals' ownership and access

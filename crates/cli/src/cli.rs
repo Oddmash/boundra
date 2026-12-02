@@ -13,7 +13,8 @@ pub fn run(args: &[String]) -> i32 {
             {
                 println!("Usage: boundra {usage}");
                 if command == "audit" {
-                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles. Add --apply after reviewing the plan to update manifests when every candidate is eligible.");
+                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles. Review the plan before applying it.");
+                    println!("--apply updates domain manifests under an exclusive workspace lock. It stops if any edge needs manual review or the original access controls cannot be preserved.");
                 }
                 return 0;
             }
