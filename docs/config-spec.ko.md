@@ -266,10 +266,12 @@ Boundra 프로젝트 모델에 영향을 미치는 것은 `compilerOptions.paths
 
 이 검사는 공개 작성 API가 CLI에서 구현하지 않는 지원을 주장하는 것을 방지하고, 네이티브 CLI가 TypeScript 사용자가 `boundra/config`를 통해 작성할 수 없는 설정을 추가하는 것을 방지합니다.
 
-`additionalRules`는 `BR-008`, `BR-009`, `BR-010`, `BR-011` 중 추가 규칙 ID를 지정하는 선택적 배열입니다. 기본값은 빈 배열이며 알 수 없는 ID와 중복 ID는 거부합니다. 기존 규칙은 변경되지 않습니다.
+`additionalRules`는 `BR-008`, `BR-009`, `BR-010`, `BR-011`, `BR-012` 중 추가 규칙 ID를 지정하는 선택적 배열입니다. 기본값은 빈 배열이며 알 수 없는 ID와 중복 ID는 거부합니다. 기존 규칙은 변경되지 않습니다.
 
 `additionalRuleExceptions`는 활성화된 추가 규칙의 `rule`, 정확한 `sourceFile`, `importPath`, 비어 있지 않은 `reason`을 지정합니다. 중복, 비정상 경로 및 기본 규칙 예외는 거부합니다.
 
 BR-011은 `denyDomainDependencies`를 실제로 스캔한 임포트에 적용해 두 단계 이상의 도메인 경로를 검사합니다. 예외의 `sourceFile`과 `importPath`는 경로의 첫 임포트와 정확히 일치해야 합니다. 다른 첫 임포트나 경로가 남아 있으면 위반이 계속 보고될 수 있습니다.
+
+BR-012 예외는 `sourceFile`에 정확한 파일 경로를, `importPath`에 문자열 `<file-layout>`을 지정합니다.
 
 `additionalRuleSeverity`는 활성화된 추가 규칙의 심각도를 `error` 또는 `warning`으로 설정합니다. 기본값은 `error`입니다. 기본 경계 규칙의 ID와 `additionalRules`에서 활성화하지 않은 추가 규칙의 ID는 설정에 사용할 수 없습니다.

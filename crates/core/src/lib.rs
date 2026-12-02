@@ -30,6 +30,7 @@ pub enum RuleCode {
     Br009,
     Br010,
     Br011,
+    Br012,
 }
 
 impl RuleCode {
@@ -46,6 +47,7 @@ impl RuleCode {
             Self::Br009 => "BR-009",
             Self::Br010 => "BR-010",
             Self::Br011 => "BR-011",
+            Self::Br012 => "BR-012",
         }
     }
 }
@@ -413,8 +415,10 @@ fn validate_config(root: &Path, config: &BoundraConfig) -> io::Result<()> {
 
     let mut additional = std::collections::BTreeSet::new();
     for rule in &config.check_boundaries.additional_rules {
-        if !matches!(rule.as_str(), "BR-008" | "BR-009" | "BR-010" | "BR-011")
-            || !additional.insert(rule)
+        if !matches!(
+            rule.as_str(),
+            "BR-008" | "BR-009" | "BR-010" | "BR-011" | "BR-012"
+        ) || !additional.insert(rule)
         {
             return invalid_data(format!(
                 "checkBoundaries.additionalRules: unknown or duplicate rule '{rule}'"

@@ -248,8 +248,10 @@ Boundra のプロジェクトモデルに影響するのは `compilerOptions.pat
 
 このチェックは公開の作成用 API が CLI の未実装機能をサポートすると誤って表明する事態を防ぎ、ネイティブ CLI が TypeScript 利用者が `boundra/config` で作成できない設定を追加する事態も防ぎます。
 
-`additionalRules` は `BR-008`、`BR-009`、`BR-010`, `BR-011` を指定する任意の配列です。既定値は空で、不明または重複した ID は拒否します。既存の規則は変更されません。
+`additionalRules` は `BR-008`、`BR-009`、`BR-010`、`BR-011`、`BR-012` を指定する任意の配列です。既定値は空で、不明または重複した ID は拒否します。既存の規則は変更されません。
 
 `additionalRuleExceptions` は有効な追加規則の `rule`、正確な `sourceFile`、`importPath`、空でない `reason` を指定します。重複、不正なパス、既定規則の例外は拒否します。
+
+BR-012 の例外では、`sourceFile` に正確なファイルパスを指定し、`importPath` に文字列 `<file-layout>` を指定します。
 
 `additionalRuleSeverity` は有効な追加規則の重大度を `error` または `warning` に設定します。既定値は `error` です。既定の境界規則の ID と、`additionalRules` で有効にしていない追加規則の ID は指定できません。
