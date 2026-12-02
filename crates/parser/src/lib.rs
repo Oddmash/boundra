@@ -160,14 +160,21 @@ fn extract_imports_from_content(content: &str) -> Vec<(usize, String)> {
     let mut pending_statement: Option<PendingStatement> = None;
     let content = strip_comments_preserving_strings(content);
 
-    for (idx, line) in content.lines().enumerate() {
+    let mut lines = content.lines().enumerate();
+    while let Some((idx, line)) = lines.next() {
         let line_number = idx + 1;
         let trimmed = line.trim();
 
         // 여러 줄 import/export/require/import()는 한 줄씩 이어 붙인 뒤
         // 실제 import path를 찾을 수 있을 때 한 번만 기록한다.
         if let Some(pending) = pending_statement.as_mut() {
-            if pending.named_export_ended_before(trimmed) {
+            let after_from = || {
+                lines
+                    .clone()
+                    .map(|(_, line)| line.trim())
+                    .find(|line| !line.is_empty())
+            };
+            if pending.named_export_ended_before(trimmed, after_from) {
                 pending_statement = None;
             } else {
                 pending.statement.push(' ');
@@ -253,14 +260,22 @@ impl PendingStatement {
         }
     }
 
-    fn named_export_ended_before(&self, line: &str) -> bool {
+    fn named_export_ended_before<'a>(
+        &self,
+        line: &str,
+        after_from: impl FnOnce() -> Option<&'a str>,
+    ) -> bool {
         if self.kind != PendingStatementKind::Static || !is_named_export(&self.statement) {
             return false;
         }
         let statement = self.statement.trim_end();
-        let begins_from_clause = line
-            .strip_prefix("from")
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
+        let begins_from_clause = line.strip_prefix("from").is_some_and(|rest| {
+            if rest.is_empty() {
+                after_from().is_some_and(starts_module_string)
+            } else {
+                starts_module_string(rest.trim_start())
+            }
+        });
         statement.ends_with(';')
             || (statement.ends_with('}') && !line.is_empty() && !begins_from_clause)
     }
@@ -286,6 +301,10 @@ fn starts_static_import_or_export(line: &str) -> bool {
     line.starts_with("import ")
         || (line.starts_with("export ")
             && (line.contains(" from ") || is_named_export(line) || line.starts_with("export *")))
+}
+
+fn starts_module_string(value: &str) -> bool {
+    value.starts_with(['\'', '"'])
 }
 
 fn is_named_export(line: &str) -> bool {
@@ -624,6 +643,26 @@ const lazy = import('./lazy');
                 (2, "./side-effect".into()),
                 (5, "./other".into()),
                 (9, "./lazy".into())
+            ],
+        );
+    }
+
+    #[test]
+    fn treats_from_identifier_as_a_separate_statement() {
+        let content = concat!(
+            "let from = 0;\n",
+            "export {}\n",
+            "from = 1\n",
+            "import './side-effect'\n",
+            "export {}\n",
+            "from\n",
+            "import './another-side-effect'\n",
+        );
+        assert_eq!(
+            extract_imports_from_content(content),
+            [
+                (4, "./side-effect".into()),
+                (7, "./another-side-effect".into())
             ],
         );
     }
