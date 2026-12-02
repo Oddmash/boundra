@@ -340,8 +340,9 @@ own. The scan's coverage requirement still applies.
   compares two reports saved with `boundra audit --format json`. It lists added
   or removed domains and changes to the presence or classification of domain
   edges. Import line movement, evidence-only edits, coverage-only changes and
-  optional file-cycle data do not change the diff. Snapshot paths are relative
-  to the current directory unless absolute.
+  optional file-cycle data do not change the diff. Snapshots must retain the
+  metadata produced by `audit`, including the scan coverage fields. Snapshot
+  paths are relative to the current directory unless absolute.
 
 These queries are read-only. A completed report exits 0 regardless of findings.
 Invalid commands, snapshots, configuration or domain names exit 2, and failures

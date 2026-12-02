@@ -78,9 +78,15 @@ struct ImportEvidence {
     resolved_path: String,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum AuditCommand {
+    Audit,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct AuditMeta {
-    command: &'static str,
+    command: AuditCommand,
     scanned_file_count: usize,
     analyzed_domain_count: usize,
     edge_count: usize,
@@ -167,7 +173,7 @@ fn build_report(scan: &ImportScanReport, context: &BoundaryContext) -> AuditRepo
         })
         .collect();
     let meta = AuditMeta {
-        command: "audit",
+        command: AuditCommand::Audit,
         scanned_file_count: scan.scanned_file_count,
         analyzed_domain_count: domains
             .iter()

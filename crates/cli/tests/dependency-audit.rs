@@ -366,6 +366,21 @@ fn architecture_queries_report_coupling_paths_and_snapshot_changes() {
         serde_json::from_slice::<Value>(&invalid.stdout).unwrap()["meta"]["command"],
         "diff"
     );
+    for field in ["scanned_file_count", "analyzed_domain_count"] {
+        let mut incomplete: Value =
+            serde_json::from_slice(&fs::read(root.join("before.json")).unwrap()).unwrap();
+        incomplete["meta"].as_object_mut().unwrap().remove(field);
+        fs::write(root.join("incomplete.json"), incomplete.to_string()).unwrap();
+        let output = run(&["diff", "incomplete.json", "after.json", "--format=json"]);
+        assert_eq!(output.status.code(), Some(2));
+        let diagnostic: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(diagnostic["errors"][0]["code"], "CLI-001");
+        assert!(diagnostic["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains(field));
+    }
+
     for shell in ["bash", "zsh", "fish"] {
         let output = run(&["completions", shell]);
         let completion = String::from_utf8(output.stdout).unwrap();
