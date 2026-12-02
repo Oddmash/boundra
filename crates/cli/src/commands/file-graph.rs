@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::ErrorKind;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use boundra_core::normalize_workspace_path;
 use boundra_parser::ImportScanReport;
 use boundra_rules::{analyze_imports, BoundaryContext};
 use serde::Serialize;
+
+use crate::analysis::could_shadow_fallback;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub(super) struct FileCycleReport {
@@ -92,27 +93,6 @@ fn leaves_workspace(source_dir: &str, import: &str) -> bool {
             ".." if depth == 0 => return true,
             ".." => depth -= 1,
             _ => depth += 1,
-        }
-    }
-    false
-}
-
-fn could_shadow_fallback(root: &Path, candidate: &str) -> bool {
-    let mut components = Path::new(candidate).components().peekable();
-    let mut path = root.to_path_buf();
-    while let Some(component) = components.next() {
-        let Component::Normal(name) = component else {
-            return false;
-        };
-        path.push(name);
-        match path.symlink_metadata() {
-            Ok(metadata) if metadata.file_type().is_symlink() => return true,
-            Ok(metadata) if components.peek().is_none() => return metadata.is_file(),
-            Ok(metadata) if !metadata.is_dir() => return false,
-            Ok(_) => {}
-            Err(error) => {
-                return !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory);
-            }
         }
     }
     false

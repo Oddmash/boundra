@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use boundra_rules::{check_boundaries_with_config, check_domain_source_layout};
+use boundra_rules::{check_analyzed_boundaries, check_domain_source_layout};
 
-use crate::analysis::{domain_coverage, WorkspaceAnalysis};
+use crate::analysis::{analyze_workspace_imports, domain_coverage, WorkspaceAnalysis};
 use crate::output::{
     print_error, print_error_json, print_github, print_github_error, print_json, print_sarif,
     print_sarif_error, print_text, BoundaryFormat, BoundaryScanCoverage, CliDiagnostic,
@@ -35,8 +35,13 @@ pub(crate) fn run(options: &CheckBoundariesOptions) -> i32 {
             .len(),
     };
     let config = &analysis.config;
-    let mut violations =
-        check_boundaries_with_config(&analysis.scan.imports, &analysis.context, config);
+    let imports = analyze_workspace_imports(
+        &analysis.scan,
+        &analysis.context,
+        &config.include_extensions,
+        &options.root,
+    );
+    let mut violations = check_analyzed_boundaries(imports, &analysis.context, config);
     violations.extend(check_domain_source_layout(
         &analysis.scan.scanned_files,
         &analysis.context,

@@ -1,5 +1,31 @@
 # Dogfooding Notes
 
+## 2026-12-02: Pinia workspace adoption
+
+The pilot used the published Boundra v0.12.0 npm package with
+[Pinia at 990d5a1](https://github.com/vuejs/pinia/tree/990d5a173887c8c4da8317142a47dcda1e502038).
+A disposable checkout added one Boundra config pointing to `packages` and one
+manifest each for `packages/pinia` and `packages/testing`. The manifests
+declared the packages' `src/index.ts` files as public. The default check
+scanned 125 files and analyzed both pilot domains. Vue single-file components
+are outside that default scan.
+
+The existing bare `pinia` alias points to `packages/pinia/src`. TypeScript
+resolves the directory to its index file. Boundra retained the directory as
+the target, which produced six BR-004 findings and a dependency plan that
+required manual review. [Issue #274](https://github.com/Oddmash/boundra/issues/274)
+tracks the directory lookup.
+
+In the disposable checkout, pointing the same alias directly to
+`packages/pinia/src/index.ts` changed all six findings to BR-006 for the
+single missing `testing → pinia` declaration. The dependency plan and
+`boundra why testing pinia` reported the same six source imports. After a
+dry run and explicit application of that declaration, the check completed
+with zero diagnostics. The median of seven warm CLI launcher runs was
+29.9 ms on macOS arm64. The alias change was restored and tracked upstream
+files matched the original checkout. This pilot covered boundary scanning,
+with Vue component analysis and the upstream application build outside its scope.
+
 ## 2026-07-21: Framework Layout and Dependency Integrity Audit
 
 ### Findings
