@@ -1,10 +1,8 @@
 use std::path::PathBuf;
 
-use boundra_core::load_project_model;
-use boundra_parser::{collect_imports_with_report, ScanOptions};
 use serde::Serialize;
 
-use crate::commands::check_boundaries::count_analyzed_domains;
+use crate::analysis::{domain_coverage, WorkspaceAnalysis};
 use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,48 +61,24 @@ pub(crate) fn run(options: &DoctorOptions) -> i32 {
             2,
         );
     }
-    let project = match load_project_model(&root) {
-        Ok(project) => project,
-        Err(err) => {
-            return report_error(
-                options,
-                CliDiagnostic::new(
-                    "PROJECT-001",
-                    format!("failed to load project: {err}"),
-                    "fix the reported config or domain manifest and retry",
-                )
-                .with_context("root", root.display().to_string()),
-                2,
-            )
+    let analysis = match WorkspaceAnalysis::load(&root) {
+        Ok(analysis) => analysis,
+        Err(error) => {
+            let (code, diagnostic) = error.diagnostic(
+                &root,
+                "fix the reported config or domain manifest and retry",
+                "check file permissions and configured scan paths, then retry",
+            );
+            return report_error(options, diagnostic, code);
         }
     };
-    let scan = match collect_imports_with_report(
-        &root,
-        &ScanOptions {
-            include_extensions: project.config.check_boundaries.include_extensions.clone(),
-            ignore: project.config.check_boundaries.ignore.clone(),
-        },
-    ) {
-        Ok(scan) => scan,
-        Err(err) => {
-            return report_error(
-                options,
-                CliDiagnostic::new(
-                    "PROJECT-002",
-                    format!("failed to scan project: {err}"),
-                    "check file permissions and configured scan paths, then retry",
-                )
-                .with_context("root", root.display().to_string()),
-                3,
-            )
-        }
-    };
-    let analyzed = count_analyzed_domains(&scan.scanned_files, &project.domain_roots);
+    let scan = &analysis.scan;
+    let analyzed = domain_coverage(&scan.scanned_files, &analysis.context).len();
     let ready = scan.scanned_file_count > 0 && analyzed > 0;
     let report = DoctorReport {
         status: if ready { "ready" } else { "empty" },
         root: root.display().to_string(),
-        domain_count: project.domains.len(),
+        domain_count: analysis.context.domains.len(),
         scanned_file_count: scan.scanned_file_count,
         analyzed_domain_count: analyzed,
         meta: DoctorMeta { command: "doctor" },

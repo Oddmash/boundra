@@ -318,6 +318,20 @@ fn architecture_queries_report_coupling_paths_and_snapshot_changes() {
         path["path"][1]["evidence"][0]["file"],
         "domains/beta/shared/main.ts"
     );
+    let check = run(&["check-boundaries", "--format=json"]);
+    assert_eq!(check.status.code(), Some(1));
+    let check: Value = serde_json::from_slice(&check.stdout).unwrap();
+    let audit = read(&["audit", "--format=json"]);
+    let evidence = &path["path"][1]["evidence"][0];
+    assert!(check["violations"].as_array().unwrap().iter().any(|item| {
+        item["rule"] == "BR-006"
+            && item["file"] == evidence["file"]
+            && item["line"] == evidence["line"]
+            && item["import"] == evidence["import"]
+    }));
+    for field in ["scanned_file_count", "analyzed_domain_count"] {
+        assert_eq!(check["meta"][field], audit["meta"][field]);
+    }
     assert_eq!(
         read(&["why", "alpha", "isolated", "--format=json"])["path"],
         serde_json::json!([])
@@ -489,19 +503,28 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .output()
         .unwrap();
     assert!(output.status.success());
-    let help = Command::new(env!("CARGO_BIN_EXE_boundra"))
-        .args(["audit", "--help"])
-        .output()
-        .unwrap();
-    let help = String::from_utf8(help.stdout).unwrap();
-    assert!(help.contains("[--file-cycles | --dependency-plan [--apply]]"));
-    assert!(help.contains("Review the read-only dependency plan"));
-    let rejected_format = Command::new(env!("CARGO_BIN_EXE_boundra"))
-        .args(["audit", "--dependency-plan", "--format=html"])
-        .current_dir(root)
-        .output()
-        .unwrap();
-    assert_eq!(rejected_format.status.code(), Some(2));
+    let run_plan = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(
+        output.stdout,
+        run_plan(&["audit", "--dependency-plan", "--format=json"]).stdout
+    );
+    let text = run_plan(&["audit", "--dependency-plan"]);
+    assert!(text.status.success());
+    assert!(String::from_utf8_lossy(&text.stdout).contains("boundra add-dependency billing/order"));
+    for option in ["--format=html", "--file-cycles"] {
+        assert_eq!(
+            run_plan(&["audit", "--dependency-plan", option])
+                .status
+                .code(),
+            Some(2)
+        );
+    }
     let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
     let candidates = plan["candidates"].as_array().unwrap();
     assert_eq!(candidates.len(), 4);
@@ -509,10 +532,16 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .as_str()
         .unwrap()
         .contains("internal import"));
+    let workspace_root = plan["workspace_root"].as_str().unwrap();
     assert_eq!(
-        candidates[1]["apply_command"],
-        "boundra add-dependency billing/order"
+        fs::canonicalize(workspace_root).unwrap(),
+        fs::canonicalize(root).unwrap()
     );
+    assert_eq!(
+        candidates[1]["apply_args"],
+        serde_json::json!(["add-dependency", "billing/order", "--root", workspace_root])
+    );
+    assert!(candidates[0]["apply_args"].is_null());
     assert!(candidates[2]["reason"]
         .as_str()
         .unwrap()
@@ -521,15 +550,153 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .as_str()
         .unwrap()
         .contains("manifest cycle"));
-    let rejected = Command::new(env!("CARGO_BIN_EXE_boundra"))
-        .args(["audit", "--dependency-plan", "--apply", "--format=json"])
-        .current_dir(root)
-        .output()
-        .unwrap();
+    for (path, bytes) in &manifests {
+        assert_eq!(fs::read(path).unwrap(), *bytes);
+    }
+
+    let rejected = run_plan(&["audit", "--dependency-plan", "--apply", "--format=json"]);
     assert_eq!(rejected.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&rejected.stdout).contains("require manual review"));
-    for (path, bytes) in manifests {
+    for (path, bytes) in &manifests {
+        assert_eq!(fs::read(path).unwrap(), *bytes);
+    }
+    let help = run_plan(&["audit", "--help"]);
+    assert!(help.status.success());
+    assert!(String::from_utf8_lossy(&help.stdout)
+        .contains("[--file-cycles | --dependency-plan [--apply]]"));
+
+    let caller = root.join("other workspace");
+    let mut caller_manifests = Vec::new();
+    for name in ["billing", "order"] {
+        let relative = PathBuf::from("domains").join(name).join("domain.json");
+        let path = caller.join(&relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = fs::read(root.join(relative)).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        caller_manifests.push((path, bytes));
+    }
+    let audit_from_caller = |format: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args([
+                "audit",
+                "--dependency-plan",
+                "--root",
+                "..",
+                "--format",
+                format,
+            ])
+            .current_dir(&caller)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let external_plan: Value = serde_json::from_str(&audit_from_caller("json")).unwrap();
+    let external_root = external_plan["workspace_root"].as_str().unwrap();
+    assert_eq!(
+        fs::canonicalize(external_root).unwrap(),
+        fs::canonicalize(root).unwrap()
+    );
+    let text = audit_from_caller("text");
+    assert!(text.contains(&format!(
+        "Audited workspace: {:?}",
+        PathBuf::from(external_root)
+    )));
+    assert!(text.contains("From the audited workspace, run: boundra add-dependency billing/order"));
+
+    let args = external_plan["candidates"][1]["apply_args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|argument| argument.as_str().unwrap());
+    let applied = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(args)
+        .current_dir(caller)
+        .output()
+        .unwrap();
+    assert!(applied.status.success(), "{:?}", applied);
+    let audited_manifest = fs::read(root.join("domains/billing/domain.json")).unwrap();
+    let audited_manifest: Value = serde_json::from_slice(&audited_manifest).unwrap();
+    assert_eq!(audited_manifest["dependsOn"], serde_json::json!(["order"]));
+    for (path, bytes) in caller_manifests {
         assert_eq!(fs::read(path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn workspace_root_domains_resolve_aliases_and_relative_imports() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-root-imports-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    for (name, prefix) in [("landing", "apps"), ("docs", "packages")] {
+        let dir = root.join("workspace").join(prefix).join(name);
+        fs::create_dir_all(dir.join("shared")).unwrap();
+        fs::write(
+            dir.join("domain.json"),
+            serde_json::json!({
+                "name": name,
+                "dependsOn": [],
+                "publicApi": {"client": [], "server": [], "shared": ["./shared/index.ts"]}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(dir.join("shared/index.ts"), "export {};\n").unwrap();
+    }
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"paths":{"domains":"."}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"paths":{"@docs":["./workspace/packages/docs/shared/index.ts"]}}}"#,
+    )
+    .unwrap();
+    let file = "workspace/apps/landing/shared/index.ts";
+    let imports = [
+        "@docs",
+        "../../../packages/docs/shared/index.ts",
+        "workspace/packages/docs/shared/index.ts",
+    ];
+    fs::write(
+        root.join(file),
+        imports.map(|path| format!("import '{path}';\n")).concat(),
+    )
+    .unwrap();
+
+    let run = |args: &[&str], expected_code| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .arg("--format=json")
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected_code));
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let check = run(&["check-boundaries"], 1);
+    let why = run(&["why", "landing", "docs"], 0);
+    let violations = check["violations"].as_array().unwrap();
+    let evidence = why["path"][0]["evidence"].as_array().unwrap();
+    assert_eq!(violations.len(), imports.len());
+    assert_eq!(evidence.len(), imports.len());
+    for (index, import) in imports.iter().enumerate() {
+        let line = index + 1;
+        assert!(violations.iter().any(|item| {
+            item["rule"] == "BR-006"
+                && item["file"] == file
+                && item["line"] == line
+                && item["import"] == *import
+        }));
+        assert!(evidence.iter().any(|item| {
+            item["file"] == file && item["line"] == line && item["import"] == *import
+        }));
     }
 }
 

@@ -82,6 +82,8 @@ crates/
 
 ## 6. Package 的职责
 
+CLI 通过共用的工作区分析模块读取配置和清单、扫描源文件并统计各域的覆盖范围。规则 crate 将 import 解析为工作区路径，并找到匹配最深的域。边界检查和审计查询使用同一份 import 分析结果。无法解析的 import 保留源文件位置。文件循环依赖检查还要求目标属于已扫描文件。仅显示声明关系的图和影响范围查询基于清单。各命令分别管理公开输出和退出码。
+
 - `packages/runtime`：供生成契约使用的纯 TypeScript 辅助类型
 - `packages/ui`：框架无关的浏览器端 Boundra 标准化诊断渲染；通过唯一的 `boundra/ui` npm 子路径发布
 - `packages/config`：当前受支持的 Boundra 项目配置 TypeScript 编写类型；通过 `boundra/config` 发布，原生配置发现仍使用 `boundra.config.json`

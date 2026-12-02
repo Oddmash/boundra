@@ -88,6 +88,8 @@ identity; the manifest `name` remains the stable identity. See ADR 0011.
 
 ## 6. Package Responsibility
 
+The CLI loads configuration and manifests, scans source files, and counts domain coverage through a shared workspace analysis module. The rules crate resolves imports to lexical workspace paths and identifies the deepest matching domain. Boundary enforcement and audit queries use the same import facts. Unresolved imports retain their source location. The file-cycle graph also requires a target in the scanned file set. The declared-only graph and impact commands use the manifests. Each command controls its own public output and exit codes.
+
 - `packages/runtime`: pure TypeScript helper types used by generated contracts
 - `packages/ui`: framework-neutral browser rendering for normalized Boundra
   diagnostics; published through the single `boundra/ui` npm subpath

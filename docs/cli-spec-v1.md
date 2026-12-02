@@ -377,10 +377,17 @@ explicit policy denials, or cycles against the declarations planned so far.
 Candidates are evaluated in source/target name order. A cycle rejection means
 the edge is incompatible with the earlier choices in that plan.
 
-A plan writes no files. Review each proposed declaration and explicitly apply
-it from the audited workspace root with the shown `add-dependency` command.
-The apply command revalidates the current project. Re-run the audit after changing
-source or configuration. The plan never proposes removals from missing scan evidence.
+A plan writes no files. Text output names the audited workspace and instructs
+you to run the shown `add-dependency` command from that directory. JSON
+includes the absolute `workspace_root` and an `apply_args` array for each
+proposed edge. Pass that array as separate CLI arguments, including its
+absolute `--root`. If the root cannot be represented as UTF-8, both JSON
+fields are null.
+
+The declaration command revalidates the current project. Re-run the audit after
+changing source or configuration. The plan rejects both HTML output and
+`--file-cycles`. Use ordinary audit mode for those reports. The plan only
+proposes missing declarations supported by scan evidence.
 
 After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
 the currently proposed declarations as a batch. The command refuses the batch

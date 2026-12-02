@@ -1,3 +1,6 @@
+mod analysis;
+pub use analysis::{analyze_imports, ImportFacts, ImportPath};
+
 #[path = "transitive-policy.rs"]
 mod transitive_policy;
 
@@ -49,7 +52,6 @@ pub fn check_boundaries_with_config(
     config: &CheckBoundariesConfig,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
-    let domain_index = DomainRootIndex::new(&context.domain_roots);
 
     let exceptions: BTreeSet<_> = config
         .additional_rule_exceptions
@@ -70,7 +72,8 @@ pub fn check_boundaries_with_config(
         && !config.deny_domain_dependencies.is_empty())
     .then(transitive_policy::ObservedDomains::default);
 
-    for record in imports {
+    for facts in analyze_imports(imports, context) {
+        let record = facts.record;
         let enabled = |rule: RuleCode| {
             config.additional_rules.iter().any(|id| id == rule.as_str())
                 && !exceptions.contains(&(
@@ -80,16 +83,13 @@ pub fn check_boundaries_with_config(
                 ))
         };
         let (source_domain, source_layer) =
-            parse_domain_path_with_context(&record.source_file, context, &domain_index)
+            domain_and_layer(facts.source.path(), facts.source.owner_root(), context)
                 .unwrap_or((String::new(), Layer::Unknown));
-
-        let resolved_target =
-            resolve_import_path_with_context(&record.source_dir, &record.import_path, context);
 
         if source_layer == Layer::Shared
             && has_denied_shared_capability(
                 &record.import_path,
-                resolved_target.as_deref(),
+                facts.target.as_ref().map(|target| target.path()),
                 context,
                 config,
             )
@@ -107,12 +107,13 @@ pub fn check_boundaries_with_config(
             });
         }
 
-        let Some(target) = resolved_target else {
+        let Some(target) = facts.target else {
             continue;
         };
         let (target_domain, target_layer) =
-            parse_domain_path_with_context(&target, context, &domain_index)
+            domain_and_layer(target.path(), target.owner_root(), context)
                 .unwrap_or((String::new(), Layer::Unknown));
+        let target = target.into_path();
 
         if let Some(graph) = &mut observed {
             if !source_domain.is_empty()
@@ -291,7 +292,8 @@ pub fn check_domain_source_layout(
             if exceptions.contains(file.as_str()) {
                 return None;
             }
-            let (domain, layer) = parse_domain_path_with_context(file, context, &index)?;
+            let normalized = normalize_path(file);
+            let (domain, layer) = domain_and_layer(&normalized, index.find(&normalized), context)?;
             (layer == Layer::Unknown && context.domains.contains_key(&domain)).then(|| Violation {
                 rule,
                 file: file.clone(),
@@ -313,13 +315,20 @@ pub fn resolve_import_path_with_context(
     import_path: &str,
     context: &BoundaryContext,
 ) -> Option<String> {
-    // 이미 workspace 기준 경로면 그대로 정규화한다.
-    if is_within_path(import_path, &context.domains_path) {
-        return Some(normalize_path(import_path));
+    let domains_root = normalize_path(&context.domains_path);
+    let normalized_import = normalize_path(import_path);
+    if !domains_root.is_empty()
+        && (normalized_import == domains_root
+            || normalized_import
+                .strip_prefix(&domains_root)
+                .is_some_and(|suffix| suffix.starts_with('/')))
+    {
+        return Some(normalized_import);
     }
-    // 외부 패키지는 None으로 두지만, tsconfig alias는 내부 경로일 수 있으므로 먼저 풀어본다.
     if !import_path.starts_with('.') {
-        return resolve_aliased_import_path(import_path, &context.path_aliases);
+        // A workspace-wide domains root has no prefix to distinguish aliases from direct paths.
+        return resolve_aliased_import_path(import_path, &context.path_aliases)
+            .or_else(|| domains_root.is_empty().then_some(normalized_import));
     }
 
     // 상대 import는 현재 파일의 디렉터리를 기준으로 workspace 상대 경로로 바꾼다.
@@ -376,19 +385,16 @@ fn parse_domain_path(path: &str, domains_path: &str) -> Option<(String, Layer)> 
     Some((domain, layer))
 }
 
-fn parse_domain_path_with_context(
-    path: &str,
+fn domain_and_layer(
+    normalized: &str,
+    discovered: Option<(&str, &str)>,
     context: &BoundaryContext,
-    domain_index: &DomainRootIndex<'_>,
 ) -> Option<(String, Layer)> {
-    let normalized = normalize_path(path);
-    let discovered = domain_index.find(&normalized);
-
     let (domain, domain_root) = match discovered {
         Some((domain, root)) => (domain.to_string(), root.to_string()),
         None if !context.domain_roots.is_empty() => return None,
         None => {
-            let (domain, _) = parse_domain_path(path, &context.domains_path)?;
+            let (domain, _) = parse_domain_path(normalized, &context.domains_path)?;
             let root = normalize_path(&format!("{}/{domain}", context.domains_path));
             (domain, root)
         }

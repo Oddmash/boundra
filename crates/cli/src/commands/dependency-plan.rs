@@ -1,7 +1,8 @@
 #[path = "manifest-transaction.rs"]
 mod transaction;
 
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
+use std::path::Path;
 
 use boundra_core::find_domain_dependency_cycle;
 use boundra_rules::{is_public_api_path, BoundaryContext};
@@ -17,16 +18,18 @@ struct Candidate<'a> {
     evidence: &'a [ImportEvidence],
     status: &'static str,
     reason: Option<String>,
-    apply_command: Option<String>,
+    apply_args: Option<(&'static str, String, &'static str, &'a str)>,
 }
 
 pub(super) fn run(
     audit: &AuditReport,
     context: &BoundaryContext,
     denied: &BTreeMap<String, Vec<String>>,
+    root: &Path,
     format: OutputFormat,
-    apply: Option<(&Path, &str)>,
+    manifest_file: Option<&str>,
 ) -> Result<(), (i32, String)> {
+    let workspace_root = root.to_str();
     let mut planned_domains = context.domains.clone();
     let mut candidates = Vec::new();
     for edge in &audit.edges {
@@ -76,14 +79,19 @@ pub(super) fn run(
             } else {
                 "proposed"
             },
-            apply_command: reason
-                .is_none()
-                .then(|| format!("boundra add-dependency {}/{}", edge.from, edge.to)),
+            apply_args: workspace_root.filter(|_| reason.is_none()).map(|root| {
+                (
+                    "add-dependency",
+                    format!("{}/{}", edge.from, edge.to),
+                    "--root",
+                    root,
+                )
+            }),
             reason,
         });
     }
 
-    let applied = if let Some((root, manifest_file)) = apply {
+    let applied = if let Some(manifest_file) = manifest_file {
         if candidates
             .iter()
             .any(|candidate| candidate.reason.is_some())
@@ -99,23 +107,31 @@ pub(super) fn run(
     } else {
         None
     };
-    render(audit.meta.scanned_file_count, &candidates, format, applied);
+    render(
+        audit.meta.scanned_file_count,
+        &candidates,
+        root,
+        format,
+        applied,
+    );
     Ok(())
 }
 
 fn render(
     scanned_files: usize,
     candidates: &[Candidate<'_>],
+    root: &Path,
     format: OutputFormat,
     applied: Option<usize>,
 ) {
     match format {
         OutputFormat::Json => println!("{}", {
             let mut report = serde_json::json!({
-            "command": "audit",
-            "report": "dependency_plan",
-            "scanned_file_count": scanned_files,
-            "candidates": candidates,
+                "command": "audit",
+                "report": "dependency_plan",
+                "scanned_file_count": scanned_files,
+                "workspace_root": root.to_str(),
+                "candidates": candidates,
             });
             if let Some(count) = applied {
                 report["applied_count"] = count.into();
@@ -127,6 +143,7 @@ fn render(
                 "Dependency declaration plan: {} candidates",
                 candidates.len()
             );
+            println!("Audited workspace: {root:?}");
             if let Some(count) = applied {
                 println!("Applied {count} dependency declarations.");
             }
@@ -135,8 +152,11 @@ fn render(
                 if let Some(reason) = &entry.reason {
                     println!("  {reason}");
                 }
-                if let Some(command) = &entry.apply_command {
-                    println!("  {command}");
+                if entry.status == "proposed" {
+                    println!(
+                        "  From the audited workspace, run: boundra add-dependency {}/{}",
+                        entry.from, entry.to
+                    );
                 }
             }
         }

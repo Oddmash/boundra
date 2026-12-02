@@ -13,7 +13,7 @@ pub fn run(args: &[String]) -> i32 {
             {
                 println!("Usage: boundra {usage}");
                 if command == "audit" {
-                    println!("\nThe read-only dependency plan supports text and JSON. Review the read-only dependency plan before applying it. --apply updates manifests only when every candidate can be applied safely.");
+                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles. Add --apply after reviewing the plan to update manifests when every candidate is eligible.");
                 }
                 return 0;
             }
