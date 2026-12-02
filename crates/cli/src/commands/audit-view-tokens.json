@@ -1,0 +1,17 @@
+{
+  "body-background": "#161616",
+  "body-color": "#eee",
+  "body-font-size": "1rem",
+  "body-line-height": "1.6",
+  "body-max-width": "64rem",
+  "body-padding": "1rem",
+  "detail-border": "1px solid #737373",
+  "detail-margin": ".55rem 0",
+  "detail-padding": ".6rem .8rem",
+  "detail-radius": ".45rem",
+  "filter-gap": ".5rem 1rem",
+  "focus-color": "#ffc083",
+  "focus-offset": "3px",
+  "focus-width": "2px",
+  "heading-line-height": "1.2"
+}

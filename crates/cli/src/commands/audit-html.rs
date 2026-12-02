@@ -7,7 +7,18 @@ pub(super) fn render(report: &AuditReport) -> String {
     let (start, end) = include_str!("audit-view.html")
         .split_once("<!-- report -->")
         .expect("audit report slot");
-    let mut html = start.to_owned();
+    let (head, body) = start
+        .split_once("/* audit theme */")
+        .expect("audit theme slot");
+    let tokens: BTreeMap<&str, &str> =
+        serde_json::from_str(include_str!("audit-view-tokens.json")).expect("audit view tokens");
+    let mut html = head.to_owned();
+    html.push_str(":root {\n");
+    for (name, value) in tokens {
+        let _ = writeln!(html, "  --audit-{name}: {value};");
+    }
+    html.push_str("}\n");
+    html.push_str(body);
     let _ = writeln!(
         html,
         "<p>{} relationships · {} source files · {} of {} domains scanned</p>",
