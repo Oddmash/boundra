@@ -471,10 +471,7 @@ fn collect_files_with_matcher(
             .to_string_lossy()
             .replace('\\', "/");
 
-        if ignore
-            .iter()
-            .any(|pattern| pattern.matches(relative.trim_matches('/')))
-        {
+        if matches_ignored_path(&relative, ignore) {
             continue;
         }
 
@@ -547,13 +544,9 @@ impl<'a> CompiledIgnorePattern<'a> {
     }
 }
 
-#[cfg(test)]
-fn should_ignore(relative_path: &str, patterns: &[String]) -> bool {
+fn matches_ignored_path(relative_path: &str, patterns: &[CompiledIgnorePattern<'_>]) -> bool {
     let normalized = relative_path.trim_matches('/');
-    patterns
-        .iter()
-        .map(|pattern| CompiledIgnorePattern::new(pattern))
-        .any(|pattern| pattern.matches(normalized))
+    patterns.iter().any(|pattern| pattern.matches(normalized))
 }
 
 fn extract_path_after_keyword(line: &str, needle: &str) -> Option<String> {
@@ -600,7 +593,10 @@ fn extract_quoted_with_delimiter(input: &str) -> Option<(char, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_imports_from_content, should_ignore, source_for_import_scan, ScanOptions};
+    use super::{
+        extract_imports_from_content, matches_ignored_path, source_for_import_scan,
+        CompiledIgnorePattern, ScanOptions,
+    };
 
     fn legacy_should_ignore(relative_path: &str, patterns: &[String]) -> bool {
         let normalized = relative_path.trim_matches('/');
@@ -661,9 +657,10 @@ mod tests {
         ];
         for pattern in patterns {
             let one = [pattern];
+            let compiled = [CompiledIgnorePattern::new(&one[0])];
             for path in paths {
                 assert_eq!(
-                    should_ignore(path, &one),
+                    matches_ignored_path(path, &compiled),
                     legacy_should_ignore(path, &one),
                     "{path} {one:?}"
                 );
@@ -678,7 +675,7 @@ mod tests {
         let patterns = ScanOptions::default().ignore;
         let compiled = patterns
             .iter()
-            .map(|p| super::CompiledIgnorePattern::new(p))
+            .map(|p| CompiledIgnorePattern::new(p))
             .collect::<Vec<_>>();
         let paths = (0..100_000)
             .map(|i| {
@@ -699,7 +696,7 @@ mod tests {
             let start = Instant::now();
             let candidate = paths
                 .iter()
-                .filter(|p| compiled.iter().any(|pattern| pattern.matches(black_box(p))))
+                .filter(|p| matches_ignored_path(black_box(p), &compiled))
                 .count();
             let candidate_ms = start.elapsed().as_secs_f64() * 1000.0;
             assert_eq!(legacy, candidate);
@@ -883,13 +880,20 @@ import { visible } from '../shared/visible';
     #[test]
     fn default_scan_ignores_generated_and_agent_worktree_directories() {
         let ignore = ScanOptions::default().ignore;
+        let compiled = ignore
+            .iter()
+            .map(|pattern| CompiledIgnorePattern::new(pattern))
+            .collect::<Vec<_>>();
 
         for path in [
             "apps/web/.next",
             "apps/web/.turbo",
             ".claude/worktrees/task",
         ] {
-            assert!(should_ignore(path, &ignore), "should ignore {path}");
+            assert!(
+                matches_ignored_path(path, &compiled),
+                "should ignore {path}"
+            );
         }
     }
 }
