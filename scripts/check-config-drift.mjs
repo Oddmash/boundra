@@ -62,6 +62,12 @@ function classifyRustType(typeText) {
   if (normalized === "String") return { kind: "string" };
   if (normalized === "Vec<RawRuleException>") return { kind: "object[]", reference: "RawRuleException" };
   if (normalized === "Vec<String>") return { kind: "string[]" };
+  if (normalized === "BTreeMap<String,RuleSeverity>") {
+    const variants = rustSource.match(/enum RuleSeverity\s*\{([^}]+)\}/)?.[1];
+    if (!variants) throw new Error("Rust rule severity values are missing");
+    const values = variants.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean).sort();
+    return { kind: `record<string,${values.join("|")}>` };
+  }
   if (normalized === "BTreeMap<String,Vec<String>>") {
     return { kind: "record<string,string[]>" };
   }
@@ -133,6 +139,11 @@ function classifyTypescriptType(node) {
 
   if (node.kind === ts.SyntaxKind.StringKeyword) return { kind: "string" };
 
+  if (ts.isUnionTypeNode(node) && node.types.every((type) =>
+    ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal))) {
+    return { kind: node.types.map((type) => type.literal.text).sort().join("|") };
+  }
+
   if (ts.isArrayTypeNode(node)) {
     const element = classifyTypescriptType(node.elementType);
     if (element.kind === "string") return { kind: "string[]" };
@@ -158,8 +169,8 @@ function classifyTypescriptType(node) {
       if (!keyType || !valueType) throw new Error("Record config type needs two arguments");
       const key = classifyTypescriptType(keyType);
       const value = classifyTypescriptType(valueType);
-      if (key.kind === "string" && value.kind === "string[]") {
-        return { kind: "record<string,string[]>" };
+      if (key.kind === "string" && ["string[]", "error|warning"].includes(value.kind)) {
+        return { kind: `record<string,${value.kind}>` };
       }
       throw new Error(`Unsupported TypeScript config record type: ${node.getText(typescriptSource)}`);
     }
