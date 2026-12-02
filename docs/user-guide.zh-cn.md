@@ -64,6 +64,8 @@ pnpm exec boundra check-boundaries --format json --min-domains 1
 
 为现有布局添加清单时，请明确填写 `publicApi` 的三个列表。未使用的层应设为空列表，以免分析器采用配置中的默认路径。如果应用按工作区包名导入，请验证分析器能够解析这些导入。例如，在根目录的 TypeScript 配置中映射试点领域的现有公开路径，再从清单中临时移除一项，确认分析器给出预期的诊断。
 
+在本地开发和 CI 中固定同一个 CLI 版本。自动化应使用文档列出的包入口，并在升级后比较检查报告的 `status`、`meta` 和 `violations` 字段。使用 `--apply` 之前先查看 `audit --dependency-plan`。如果依赖关系需要人工审查，请检查导入位置，并在改动后再次预览。[VueUse 试点记录](https://github.com/Oddmash/boundra/blob/main/docs/dogfooding-notes.md#2026-12-02-vueuse-workspace-adoption)展示了已有 TypeScript 工作区的迁移步骤。依赖 [LSP 预览版](https://github.com/Oddmash/boundra/tree/main/editors/lsp) 的集成应固定到已验证的修订版本。
+
 <a id="3-边界规则"></a>
 
 ## 3. 声明公开接口

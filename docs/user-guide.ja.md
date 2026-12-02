@@ -56,6 +56,8 @@ pnpm exec boundra check-boundaries --format json --min-domains 1
 
 既存の構成にマニフェストを追加する場合は、`publicApi` の三つのリストをすべて記述します。使わないレイヤーは空のリストにして、設定の既定パスが適用されないようにします。アプリがワークスペースのパッケージ名でインポートする場合は、アナライザーが対象を解決できるか確認してください。例えば、ルートの TypeScript 設定に試験対象の公開パスを指定し、マニフェストからその一つを一時的に外して、想定した診断が出ることを確認できます。
 
+ローカル開発と CI で同じ CLI バージョンを固定します。自動化では文書化されたパッケージのエントリーポイントを使用し、更新後に検査レポートの `status`、`meta`、`violations` を比較してください。`--apply` を使う前に `audit --dependency-plan` を確認します。手動レビューが必要な依存関係ではインポート箇所を確認し、変更後にプレビューを再実行してください。[VueUse の導入記録](https://github.com/Oddmash/boundra/blob/main/docs/dogfooding-notes.md#2026-12-02-vueuse-workspace-adoption)では既存の TypeScript ワークスペースでの手順を確認できます。[LSP プレビュー](https://github.com/Oddmash/boundra/tree/main/editors/lsp)を利用する連携は検証済みのリビジョンに固定してください。
+
 ## 3. 境界を守る
 
 CLI は初期の雛形作成を担当します。各ドメインのマニフェストは `name` と公開 API の相対パス、`dependsOn` を宣言します。billing の場合、`dependsOn: ["order"]` が許可された関係です。ドメイン間の import でも公開エントリーポイントを通す必要があり、レイヤーの境界を守らなければなりません。インターフェースを越えて内部実装にアクセスするのではなく、`shared/public`、`client/public`、`server/public` からの import を優先してください。

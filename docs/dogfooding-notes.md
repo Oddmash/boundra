@@ -23,7 +23,9 @@ it, `check-boundaries --min-domains 2` returned zero violations at the same
 coverage. Seven warm runs through the npm launcher had a median of 169.6 ms
 on macOS arm64. The test import was restored and the tracked VueUse files
 matched the pinned commit. The pilot did not run VueUse's build or browser
-tests.
+tests. Published v0.12.1 and v0.13.0 also returned byte-identical JSON
+and identical exit codes on both the clean and the original violating
+configuration.
 
 ## 2026-12-02: Pinia workspace adoption
 
