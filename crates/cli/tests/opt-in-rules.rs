@@ -154,3 +154,75 @@ fn opt_in_rules_preserve_defaults_and_report_json_and_sarif() {
         assert!(String::from_utf8_lossy(&output.stdout).contains("additionalRuleExceptions"));
     }
 }
+
+#[test]
+fn optional_rule_severity_preserves_error_status_and_annotates_warnings() {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = Fixture(
+        std::env::temp_dir().join(format!("boundra-severity-{}-{now}", std::process::id())),
+    );
+    fs::create_dir_all(root.0.join("domains/billing/shared")).unwrap();
+    fs::create_dir_all(root.0.join("domains/billing/client")).unwrap();
+    fs::create_dir_all(root.0.join("domains/billing/server")).unwrap();
+    fs::create_dir_all(root.0.join("apps")).unwrap();
+    fs::write(root.0.join("domains/billing/domain.json"), r#"{"name":"billing","publicApi":{"client":[],"server":[],"shared":["./shared/public.ts"]},"dependsOn":[]}"#).unwrap();
+    fs::write(
+        root.0.join("domains/billing/shared/public.ts"),
+        "export {};\n",
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("domains/billing/server/use-app.ts"),
+        "import '../../../apps/main';\n",
+    )
+    .unwrap();
+    fs::write(root.0.join("apps/main.ts"), "export {};\n").unwrap();
+    let config = root.0.join("boundra.config.json");
+    fs::write(&config, r#"{"checkBoundaries":{"additionalRules":["BR-008"],"additionalRuleSeverity":{"BR-008":"warning"}}}"#).unwrap();
+    let run = |format: &str, code| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(["check-boundaries", "--format", format])
+            .current_dir(&root.0)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{format}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let json: serde_json::Value = serde_json::from_str(&run("json", 0)).unwrap();
+    assert_eq!(json["status"], "passed");
+    assert_eq!(json["meta"]["violation_count"], 0);
+    assert_eq!(json["violations"], serde_json::json!([]));
+    assert_eq!(json["warnings"][0]["rule"], "BR-008");
+    assert!(run("text", 0).contains("[BOUNDARY_WARNING] BR-008"));
+    assert!(run("github", 0).starts_with("::warning "));
+    let sarif: serde_json::Value = serde_json::from_str(&run("sarif", 0)).unwrap();
+    assert_eq!(sarif["runs"][0]["results"][0]["level"], "warning");
+
+    fs::write(
+        root.0.join("domains/billing/client/page.ts"),
+        "import '../server/run';\n",
+    )
+    .unwrap();
+    fs::write(root.0.join("domains/billing/server/run.ts"), "export {};\n").unwrap();
+    let failed: serde_json::Value = serde_json::from_str(&run("json", 1)).unwrap();
+    assert_eq!(failed["violations"][0]["rule"], "BR-001");
+    assert_eq!(failed["warnings"][0]["rule"], "BR-008");
+
+    for entry in [
+        r#""BR-001":"warning""#,
+        r#""BR-009":"warning""#,
+        r#""BR-008":"info""#,
+    ] {
+        fs::write(&config, format!(r#"{{"checkBoundaries":{{"additionalRules":["BR-008"],"additionalRuleSeverity":{{{entry}}}}}}}"#)).unwrap();
+        let invalid: serde_json::Value = serde_json::from_str(&run("json", 2)).unwrap();
+        assert_eq!(invalid["status"], "error");
+    }
+}
