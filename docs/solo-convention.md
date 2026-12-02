@@ -60,10 +60,10 @@ Boundra의 1인 개발(Founder Mode) 기준 문서.
 - 도메인 구조 규칙 변경
 
 최소 반영 위치:
-- `docs/boundary-rules.md`
-- `docs/cli-spec-v1.md`
-- `docs/domain-manifest-spec.md`
-- `docs/config-spec.md`
+- `docs/en/boundary-rules.md`
+- `docs/en/cli-spec-v1.md`
+- `docs/en/domain-manifest-spec.md`
+- `docs/en/config-spec.md`
 - 필요 시 `docs/adr/*`
 
 ## 6. Decision Logging (Lightweight ADR)

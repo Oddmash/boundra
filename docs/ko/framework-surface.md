@@ -133,7 +133,7 @@ export const createInvoiceRoute = defineRoute({
 });
 ```
 
-Zod는 스키마를 작성하며 런타임은 구조적인 `parse` 계약에만 의존합니다. `docs/contract-schema-spec.md` 및 ADR 0002를 참조하세요.
+Zod는 스키마를 작성하며 런타임은 구조적인 `parse` 계약에만 의존합니다. [`contract-schema-spec.md`](contract-schema-spec.md) 및 ADR 0002를 참조하세요.
 
 <a id="6-dogfooding-rule"></a>
 

@@ -40,5 +40,5 @@ adapters. Boundra never overwrites an existing generated file.
 pnpm exec boundra check-boundaries --root . --format json
 ```
 
-See `docs/contract-schema-spec.md` for contract ownership and
-`docs/cli-install.md` for native CLI installation.
+See [`contract-schema-spec.md`](contract-schema-spec.md) for contract ownership and
+[`cli-install.md`](cli-install.md) for native CLI installation.

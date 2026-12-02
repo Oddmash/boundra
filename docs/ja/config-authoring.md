@@ -73,4 +73,4 @@ boundra.config.json
 
 計画中の設定フィールドは、CLI が使用するようになるまで意図的に `BoundraConfig` から除外されています。これにより、Boundra が黙って無視する設定を TypeScript が受け入れることを防ぎます。
 
-デフォルト値とネイティブ検証ルールについては `docs/config-spec.md` を参照してください。
+デフォルト値とネイティブ検証ルールについては [`config-spec.md`](config-spec.md) を参照してください。

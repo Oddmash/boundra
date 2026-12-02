@@ -38,4 +38,4 @@ pnpm exec boundra graph-domains --format mermaid
 pnpm exec boundra check-boundaries --root . --format json
 ```
 
-契约所有权请参阅 `docs/contract-schema-spec.md`，原生 CLI 的安装请参阅 `docs/cli-install.md`。
+契约所有权请参阅 [`contract-schema-spec.md`](contract-schema-spec.md)，原生 CLI 的安装请参阅 [`cli-install.md`](cli-install.md)。

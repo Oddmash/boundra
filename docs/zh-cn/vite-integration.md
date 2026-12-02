@@ -24,4 +24,4 @@ export default defineConfig({
 
 生产构建不会注入覆盖层。仅在受控开发环境或测试中，在无法通过 npm 启动器解析原生 CLI 时使用 `cliPath`。
 
-渲染器本身与框架无关，位于 `boundra/ui`。关于已处理错误和 Next.js 集成，请参阅 [`error-view.md`](./error-view.md)。
+渲染器本身与框架无关，位于 `boundra/ui`。关于已处理错误和 Next.js 集成，请参阅 [`error-view.md`](error-view.md)。

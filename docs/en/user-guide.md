@@ -1,8 +1,8 @@
 # Boundra user guide
 
-[한국어](user-guide.ko.md) · [日本語](user-guide.ja.md) · [简体中文](user-guide.zh-cn.md)
+[한국어](../ko/user-guide.md) · [日本語](../ja/user-guide.md) · [简体中文](../zh-cn/user-guide.md)
 
-Boundra combines a Rust source architecture checker with a framework-neutral TypeScript contract runtime. This guide uses public v0.9.0 behavior. It does not assume a new framework, hosted service, or automatic API server.
+Boundra combines a Rust source architecture checker with a framework-neutral TypeScript contract runtime. Start with a small domain and expand enforcement as you verify scan coverage. It does not assume a new framework, hosted service, or automatic API server.
 
 ## 1. Install and verify
 
@@ -117,7 +117,7 @@ const order = await getOrder(client, { orderId: "order-001" });
 console.log(order);
 ```
 
-An empty order ID should reject with RUNTIME-001 before transport. An invalid result should reject with RUNTIME-002. The committed [order-billing example](../examples/order-billing) exercises the query, mutation and route together; from the Boundra repository run `pnpm verify-example` after installing workspace dependencies and Rust.
+An empty order ID should reject with RUNTIME-001 before transport. An invalid result should reject with RUNTIME-002. The committed [order-billing example](../../examples/order-billing) exercises the query, mutation and route together; from the Boundra repository run `pnpm verify-example` after installing workspace dependencies and Rust.
 
 ## 5. Connect an actual backend
 

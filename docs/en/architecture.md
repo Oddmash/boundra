@@ -77,7 +77,7 @@ identity; the manifest `name` remains the stable identity. See ADR 0011.
 - 브릿지: NAPI-RS (future candidate)
 - 빌드/분석: Rust analyzer CLI first; TypeScript build integration later
 - 모노레포: pnpm (초기), Nx는 선택적 도입
-- 프레임워크 표면: `docs/framework-surface.md`를 따른다.
+- 프레임워크 표면: [`framework-surface.md`](framework-surface.md)를 따른다.
 
 ## 5. Core Crates Responsibility
 

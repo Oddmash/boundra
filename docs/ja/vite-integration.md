@@ -24,4 +24,4 @@ export default defineConfig({
 
 オーバーレイはプロダクションビルドには注入されません。ネイティブ CLI が npm ランチャーを通じて解決されない場合の、管理された開発環境またはテストでのみ `cliPath` を使用してください。
 
-レンダラー自体はフレームワークに依存せず、`boundra/ui` に配置されています。処理済みエラーと Next.js 連携については [`error-view.md`](./error-view.md) を参照してください。
+レンダラー自体はフレームワークに依存せず、`boundra/ui` に配置されています。処理済みエラーと Next.js 連携については [`error-view.md`](error-view.md) を参照してください。

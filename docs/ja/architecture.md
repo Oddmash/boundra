@@ -71,7 +71,7 @@ crates/
 - ブリッジ：NAPI-RS（将来の候補）
 - ビルド・分析：まず Rust アナライザー CLI、TypeScript ビルド連携は後から追加
 - モノレポ：pnpm（初期）、Nx は任意の導入
-- フレームワークの公開範囲：`docs/framework-surface.md` に従います。
+- フレームワークの公開範囲：[`framework-surface.md`](framework-surface.md) に従います。
 
 ## 5. コアクレートの責務
 

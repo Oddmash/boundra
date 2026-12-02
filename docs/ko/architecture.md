@@ -82,7 +82,7 @@ crates/
 - 브릿지: NAPI-RS (향후 후보)
 - 빌드/분석: Rust 분석기 CLI를 우선 도입하고 TypeScript 빌드 통합은 이후에 진행
 - 모노레포: pnpm (초기), Nx는 선택적 도입
-- 프레임워크 표면: `docs/framework-surface.md`를 따른다.
+- 프레임워크 표면: [`framework-surface.md`](framework-surface.md)를 따른다.
 
 <a id="5-core-crates-responsibility"></a>
 

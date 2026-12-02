@@ -1,18 +1,22 @@
 ---
 import Docs from '../../layouts/docs.astro';
 import type { MarkdownInstance } from 'astro';
+import { parsePublicDocSource, publicDocSlug, publicLocales } from '../../docs-inventory.mjs';
 export async function getStaticPaths() {
   const documents = import.meta.glob<MarkdownInstance<Record<string, unknown>>>('../../../../docs/**/*.md', { eager: true });
-  return Object.entries(documents).map(([path, document]) => ({
-    params: { slug: path.replace(/^.*?\/docs\//, '').replace(/\.md$/, '') },
-    props: { document },
-  }));
+  return Object.entries(documents).flatMap(([path, document]) => {
+    const source = path.replace(/^.*?\/docs\//, '');
+    const localized = parsePublicDocSource(source);
+    if (!localized && publicLocales.some(locale => source.startsWith(locale + '/'))) return [];
+    const slug = localized ? publicDocSlug(localized.slug, localized.locale) : source.replace(/\.md$/, '');
+    return [{ params: { slug }, props: { document, locale: localized?.locale ?? 'en' } }];
+  });
 }
-const { document } = Astro.props;
+const { document, locale } = Astro.props;
 const slug = Astro.params.slug ?? '';
 const { Content, getHeadings } = document;
 const headings = getHeadings();
 const title = headings.find((heading: {depth: number}) => heading.depth === 1)?.text ?? 'Documentation';
-const lang = slug.endsWith('.ko') ? 'ko' : slug.endsWith('.ja') ? 'ja' : slug.endsWith('.zh-cn') ? 'zh-CN' : 'en';
+const lang = locale === 'zh-cn' ? 'zh-CN' : locale;
 ---
 <Docs title={title} slug={slug} headings={headings} lang={lang}><Content /></Docs>
