@@ -6,6 +6,16 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- Preview missing manifest dependencies with `boundra audit --dependency-plan`. Review the import evidence for each proposed relationship before making a change.
+
+### Changed
+
+- Use shared workspace and import analysis for boundary checks, dependency audit queries, and doctor.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added
