@@ -69,8 +69,10 @@ and exception behavior.
 ### BR-012: Domain source layout (opt-in)
 
 Reports scanned domain source files outside a recognized layer, including
-files without imports. Compact single-layer domain layouts keep their existing
-layer inference. See ADR 0022 for structural evidence and exceptions.
+files without imports. The supported layers are `client`, `server`, `shared`,
+`mcp`, and `tests`. Compact single-layer domain layouts keep their existing
+layer inference. For an exception, use the exact workspace-relative file path
+and the literal `<file-layout>` as `importPath`. See ADR 0022.
 
 Enable these additive rules through `checkBoundaries.additionalRules`. They
 are off by default and cannot disable BR-001 through BR-007. See ADR 0018.

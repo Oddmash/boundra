@@ -109,7 +109,7 @@ suggestion: move contract/type to shared or call via public API.
 - BR-009：禁止域实现层引用域测试层。
 - BR-010：工作区包仅可引用域声明的公开 API。
 - BR-011：报告通往禁止目标域的两跳及以上的已观测导入路径。
-- BR-012：报告位于可识别分层以外的域源文件。
+- BR-012：扫描到的域源文件若不属于 `client`、`server`、`shared`、`mcp` 或 `tests`，即使没有导入也会报告。单层域继续使用原有的层推断方式。例外须使用准确的工作区相对文件路径，并将 `importPath` 设为字面值 `<file-layout>`。
 
 通过 `checkBoundaries.additionalRules` 单独启用。默认空数组，保留 BR-001 至 BR-007。
 
