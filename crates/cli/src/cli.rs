@@ -12,6 +12,9 @@ pub fn run(args: &[String]) -> i32 {
                 .find(|usage| usage.split_whitespace().next() == Some(command.as_str()))
             {
                 println!("Usage: boundra {usage}");
+                if command == "audit" {
+                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles.");
+                }
                 return 0;
             }
         }
@@ -84,7 +87,7 @@ pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
     "ci-template",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
-    "audit [--root <path>] [--format text|json|html] [--file-cycles]",
+    "audit [--root <path>] [--format text|json|html] [--file-cycles] [--dependency-plan]",
     "stats [--root <path>] [--format text|json]",
     "why <from> <to> [--root <path>] [--format text|json]",
     "diff <before-audit.json> <after-audit.json> [--format text|json]",
