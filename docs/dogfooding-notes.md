@@ -1,5 +1,30 @@
 # Dogfooding Notes
 
+## 2026-12-02: VueUse workspace adoption
+
+The pilot installed Boundra v0.13.0 from npm and ran it against a disposable
+checkout of [VueUse at 6680e57](https://github.com/vueuse/vueuse/tree/6680e578f1499c2071dcbf2c8e94dd0aa235745c).
+It added one workspace config and two manifests, for `packages/core` and
+`packages/shared`. Both manifests declared their existing `index.ts` as the
+public shared entry point. Boundra used VueUse's existing `@vueuse/shared`
+TypeScript alias unchanged. The scan covered 720 files and analyzed both
+pilot domains. The pilot covered boundary analysis of these two packages.
+
+The first report showed 174 BR-006 findings for the undeclared `core → shared`
+edge and one BR-004 finding for a test's relative import of `shared/useCounter`.
+The package root already exports `useCounter`. Both `boundra why core shared`
+and the dependency plan listed 175 import sites. The plan required manual
+review of the internal import. Running batch apply at this point returned
+exit code 2 and left the manifest byte-for-byte unchanged.
+
+In the disposable checkout, using `@vueuse/shared` for that one test import
+made the edge eligible for application. After reviewing the plan and applying
+it, `check-boundaries --min-domains 2` returned zero violations at the same
+coverage. Seven warm runs through the npm launcher had a median of 169.6 ms
+on macOS arm64. The test import was restored and the tracked VueUse files
+matched the pinned commit. The pilot did not run VueUse's build or browser
+tests.
+
 ## 2026-12-02: Pinia workspace adoption
 
 The pilot used the published Boundra v0.12.0 npm package with
