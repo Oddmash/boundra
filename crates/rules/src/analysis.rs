@@ -47,6 +47,7 @@ pub fn analyze_imports<'a>(
 }
 
 /// Refine lexical alias targets using workspace information available to the caller.
+#[doc(hidden)]
 pub fn analyze_imports_with_alias_fallback<'a>(
     imports: &'a [ImportRecord],
     context: &'a BoundaryContext,

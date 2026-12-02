@@ -789,8 +789,98 @@ fn directory_aliases_use_only_an_unambiguous_scanned_index() {
 
     #[cfg(unix)]
     {
-        fs::remove_file(config).unwrap();
-        std::os::unix::fs::symlink("index.ts", alternate).unwrap();
+        fs::remove_file(&config).unwrap();
+        std::os::unix::fs::symlink("index.ts", &alternate).unwrap();
         verify("BR-004", directory, "manual_review");
+        fs::remove_file(alternate).unwrap();
+    }
+    fs::write(config, "{}").unwrap();
+    let manifest = root.join("domains/catalog/domain.json");
+    let mut declaration: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    declaration["publicApi"]["shared"] = serde_json::json!(["./src"]);
+    fs::write(&manifest, declaration.to_string()).unwrap();
+    verify("BR-006", directory, "proposed");
+
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"checkBoundaries":{"includeExtensions":["ts","mts"]}}"#,
+    )
+    .unwrap();
+    let original_index = root.join("domains/catalog/src/index.ts");
+    fs::rename(&original_index, original_index.with_extension("mts")).unwrap();
+    declaration["publicApi"]["shared"] = serde_json::json!(["./src/index.mts"]);
+    fs::write(manifest, declaration.to_string()).unwrap();
+    verify("BR-004", directory, "manual_review");
+}
+
+#[test]
+fn directory_aliases_can_resolve_workspace_root_indexes() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-root-index-{}-{id}", std::process::id())),
+    );
+    let root = workspace.0.join("catalog");
+    let consumer = root.join("packages/consumer");
+    fs::create_dir_all(consumer.join("shared")).unwrap();
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"paths":{"domains":"."}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"moduleResolution":"node","paths":{"catalog":["."]}}}"#,
+    )
+    .unwrap();
+    fs::write(root.join("index.ts"), "export {};\n").unwrap();
+    fs::write(
+        root.join("domain.json"),
+        r#"{"name":"catalog","dependsOn":[],"publicApi":{"client":[],"server":[],"shared":["./index.ts"]}}"#,
+    )
+    .unwrap();
+    fs::write(consumer.join("shared/index.ts"), "import 'catalog';\n").unwrap();
+    fs::write(
+        consumer.join("domain.json"),
+        r#"{"name":"consumer","dependsOn":[],"publicApi":{"client":[],"server":[],"shared":["./shared/index.ts"]}}"#,
+    )
+    .unwrap();
+
+    let run = |args: &[&str], expected| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .arg("--format=json")
+            .current_dir(&root)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    for (rule, expected_path, status) in [
+        ("BR-006", "index.ts", "proposed"),
+        ("BR-004", "", "manual_review"),
+    ] {
+        let check = run(&["check-boundaries"], 1);
+        assert_eq!(check["violations"].as_array().unwrap().len(), 1);
+        assert_eq!(check["violations"][0]["rule"], rule);
+        let why = run(&["why", "consumer", "catalog"], 0);
+        assert_eq!(
+            why["path"][0]["evidence"][0]["resolved_path"],
+            expected_path
+        );
+        let plan = run(&["audit", "--dependency-plan"], 0);
+        assert_eq!(
+            plan["candidates"][0]["evidence"],
+            why["path"][0]["evidence"]
+        );
+        assert_eq!(plan["candidates"][0]["status"], status);
+        fs::write(root.join("index.js"), "export {};\n").unwrap();
     }
 }
