@@ -19,6 +19,7 @@ export const docPath = (base: string, slug: string, locale: LandingLocale): stri
 
 export function localGroups(base: string, locale: LandingLocale) {
   return groups.map((group, index) => ({
+    anchor: group.anchor,
     label: docCopy[locale].groups[index],
     items: group.items.flatMap(([slug, label]) => {
       const href = docPath(base, slug, locale);

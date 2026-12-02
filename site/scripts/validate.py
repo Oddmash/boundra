@@ -75,6 +75,11 @@ for locale in locales:
         assert code_blocks(original) == code_blocks(content), (slug, locale, 'code example mismatch')
         assert root / 'docs' / f'{slug}.{locale}' / 'index.html' in pages
 
+for locale in ('en', *locales):
+    index = (docs_root / locale / 'readme.md').read_text(encoding='utf-8')
+    indexed = re.findall(r'^- \[[^\n]+\]\(([a-z0-9-]+)\.md\)$', index, re.M)
+    assert len(indexed) == len(english_slugs) and set(indexed) == english_slugs, (locale, 'repository guide index differs from available documents')
+
 scripts = Path(__file__).resolve().parent
 subprocess.run(['node', '--test', str(scripts / 'public-docs.test.mjs')], check=True)
 subprocess.run(['node', str(scripts / 'public-docs.mjs'), '--verify', str(root)], check=True)

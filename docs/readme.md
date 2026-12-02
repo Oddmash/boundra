@@ -12,28 +12,29 @@
 | 简体中文 | [浏览简体中文指南](zh-cn/readme.md) | [在线阅读](https://oddmash.github.io/boundra/docs/zh-cn/) |
 
 <a id="start-here"></a>
-<a id="architecture"></a>
-<a id="runtime-and-framework-integration"></a>
-<a id="cli-and-configuration-reference"></a>
+[Getting started](en/readme.md#start-here)
 
-The language indexes group guides by getting started, architecture, runtime and
-framework integration, and CLI and configuration reference.
+<a id="architecture"></a>
+[Architecture](en/readme.md#architecture)
+
+<a id="runtime-and-framework-integration"></a>
+[Runtime and framework integration](en/readme.md#runtime-and-frameworks)
+
+<a id="cli-and-configuration-reference"></a>
+[CLI and configuration reference](en/readme.md#reference)
 
 ## Development and contribution
 
-- [Contributing](https://github.com/Oddmash/boundra/blob/main/CONTRIBUTING.md)
-- [Project charter](project-charter.md) · [Roadmap](roadmap.md) · [Architecture decisions](adr/0001-domain-first-architecture.md)
-- [Dogfooding notes](dogfooding-notes.md) · [Parser correctness](parser-correctness.md) · [Packaging specification](packaging-spec.md)
-- [Development conventions](solo-convention.md) · [Naming conventions](naming-convention.md) · [Brand identity](brand.md)
-- [MVP implementation plan](implementation-plan-mvp.md) · [Glossary](glossary.md)
+- [Contributing](https://github.com/Oddmash/boundra/blob/main/CONTRIBUTING.md) · [Project charter](project-charter.md) · [Development conventions](solo-convention.md)
+- [Parser correctness](parser-correctness.md) · [Packaging specification](packaging-spec.md) · [Naming conventions](naming-convention.md) · [Brand identity](brand.md)
 
 ### Planning
 
-See the [roadmap](roadmap.md) and [dogfooding notes](dogfooding-notes.md).
+- [Roadmap](roadmap.md) · [Dogfooding notes](dogfooding-notes.md) · [MVP implementation plan](implementation-plan-mvp.md)
 
 ## Releases
 
-- [Current release v0.13.0](releases/v0-13-0.md) · [Changelog](https://github.com/Oddmash/boundra/blob/main/CHANGELOG.md) · [GitHub Releases](https://github.com/Oddmash/boundra/releases)
+- [Latest release](https://github.com/Oddmash/boundra/releases/latest) · [Changelog](https://github.com/Oddmash/boundra/blob/main/CHANGELOG.md)
 
 ## Vocabulary and decisions
 

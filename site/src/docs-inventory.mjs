@@ -1,5 +1,6 @@
 export const groups = [
   {
+    anchor: "start-here",
     label: "Start here",
     items: [
       ["user-guide", "User guide"],
@@ -9,6 +10,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "architecture",
     label: "Architecture",
     items: [
       ["architecture", "Architecture"],
@@ -18,6 +20,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "runtime-and-frameworks",
     label: "Runtime and frameworks",
     items: [
       ["contract-schema-spec", "Contracts"],
@@ -28,6 +31,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "reference",
     label: "Reference",
     items: [
       ["cli-spec-v1", "CLI commands"],
