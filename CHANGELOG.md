@@ -16,6 +16,10 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 - Use shared workspace and import analysis for boundary checks, dependency audit queries, and doctor.
 
+### Fixed
+
+- Resolve TypeScript aliases and source-relative imports when `paths.domains` is the workspace root.
+
 ## [0.11.0] - 2026-12-02
 
 ### Added
