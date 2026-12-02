@@ -48,10 +48,16 @@ directly. Both used a shell wrapper to count native scan invocations.
 | Stdio preview | 0 | 179.8 ms | 270.8 ms | 16 |
 | Stdio preview | 500 | 184.5 ms | 216.4 ms | 16 |
 
+In a separate overlapping-save probe with 20,000 extra TypeScript files,
+both VS Code and Cursor terminated the already-running native scan before
+the replacement scan started. The cancelled scan preserved the previous
+diagnostic, and the replacement moved it to the expected new line. This
+probe measured 25 ms and 107 ms from the superseding save to process exit,
+respectively, on this machine.
+
 Keep the current Marketplace extension as the supported integration. It handles
 workspace discovery, file watchers and dependency preview actions that the LSP
 preview does not provide. The sample above measures serial saves in one
 workspace and includes the launcher cost. Before switching the default,
-validate real child-process cancellation during overlapping saves on
-representative large projects and establish parity for the existing editor
-workflows.
+repeat overlapping-save measurements on real projects and establish parity
+for the existing editor workflows.
