@@ -229,3 +229,137 @@ fn audit_file_cycles_does_not_redirect_out_of_scope_targets() {
         1
     );
 }
+
+#[test]
+fn architecture_queries_report_coupling_paths_and_snapshot_changes() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-queries-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    let add_domain = |name: &str, depends_on: &[&str], source: &str| {
+        let domain = root.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(domain.join("shared/main.ts"), source).unwrap();
+        fs::write(domain.join("domain.json"), serde_json::json!({
+            "name": name, "publicApi": {"client": [], "server": [], "shared": ["./shared/main.ts"]},
+            "dependsOn": depends_on,
+        }).to_string()).unwrap();
+    };
+    add_domain(
+        "alpha",
+        &["beta", "gamma"],
+        "import '../../beta/shared/main';\n",
+    );
+    add_domain("beta", &[], "import '../../omega/shared/main';\n");
+    add_domain("gamma", &["omega"], "export {};\n");
+    add_domain("omega", &[], "import '../../alpha/shared/main';\n");
+    add_domain("isolated", &[], "export {};\n");
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    let read = |args: &[&str]| {
+        let output = run(args);
+        assert!(
+            output.status.success(),
+            "{} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let stats = read(&["stats", "--format=json"]);
+    assert_eq!(stats["domain_count"], 5);
+    assert_eq!(stats["scanned_file_count"], 5);
+    assert_eq!(
+        stats["relationships"],
+        serde_json::json!({
+            "declared_only": 2, "observed_only": 2, "declared_and_observed": 1
+        })
+    );
+    assert_eq!(
+        stats["domains"]["alpha"],
+        serde_json::json!({
+            "scanned_files": 1, "declared_incoming": 0, "declared_outgoing": 2,
+            "observed_incoming": 1, "observed_outgoing": 1
+        })
+    );
+
+    let path = read(&["why", "alpha", "omega", "--format", "json"]);
+    assert_eq!(path["path"].as_array().unwrap().len(), 2);
+    assert_eq!(path["path"][0]["to"], "beta");
+    assert_eq!(path["path"][1]["classification"], "observed_only");
+    assert_eq!(
+        path["path"][1]["evidence"][0]["file"],
+        "domains/beta/shared/main.ts"
+    );
+    assert_eq!(
+        read(&["why", "alpha", "isolated", "--format=json"])["path"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        run(&["why", "alpha", "unknown", "--format=json"])
+            .status
+            .code(),
+        Some(2)
+    );
+
+    fs::write(
+        root.join("before.json"),
+        run(&["audit", "--format=json", "--file-cycles"]).stdout,
+    )
+    .unwrap();
+    fs::remove_dir_all(root.join("domains/isolated")).unwrap();
+    add_domain("new-domain", &[], "export {};\n");
+    add_domain(
+        "alpha",
+        &["beta", "gamma"],
+        "import '../../omega/shared/main';\n",
+    );
+    add_domain("omega", &[], "export {};\n");
+    fs::write(
+        root.join("after.json"),
+        run(&["audit", "--format=json"]).stdout,
+    )
+    .unwrap();
+    let diff_args = ["diff", "before.json", "after.json", "--format=json"];
+    assert_eq!(
+        read(&diff_args),
+        serde_json::json!({
+            "command": "diff", "added_domains": ["new-domain"], "removed_domains": ["isolated"],
+            "edges": [
+                {"from": "alpha", "to": "beta", "before": "declared_and_observed", "after": "declared_only"},
+                {"from": "alpha", "to": "omega", "before": null, "after": "observed_only"},
+                {"from": "omega", "to": "alpha", "before": "observed_only", "after": null},
+            ],
+        })
+    );
+    assert_eq!(run(&diff_args).stdout, run(&diff_args).stdout);
+    let text = run(&["diff", "before.json", "after.json"]);
+    assert!(String::from_utf8_lossy(&text.stdout).contains("3 changed relationships"));
+    fs::write(root.join("invalid.json"), "{}").unwrap();
+    let invalid = run(&["diff", "after.json", "invalid.json", "--format=json"]);
+    assert_eq!(invalid.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&invalid.stdout).unwrap()["meta"]["command"],
+        "diff"
+    );
+    for shell in ["bash", "zsh", "fish"] {
+        let output = run(&["completions", shell]);
+        let completion = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            completion.contains("stats")
+                && completion.contains("why")
+                && completion.contains("diff")
+        );
+    }
+}
