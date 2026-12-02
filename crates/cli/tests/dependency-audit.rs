@@ -83,6 +83,22 @@ fn audit_reports_dependency_drift_without_changing_workspace() {
     assert_eq!(report["edges"][2]["classification"], "observed_only");
     assert_eq!(run(&["audit", "--format=json"]).stdout, output.stdout);
     assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("observed_only"));
+    let html = run(&["audit", "--file-cycles", "--format=html"]);
+    assert!(html.status.success());
+    let policy = String::from_utf8_lossy(&html.stdout);
+    assert!(policy.contains("script-src 'sha256-"));
+    assert!(!policy.contains("script-src 'unsafe-inline'"));
+    let page = String::from_utf8(html.stdout).unwrap();
+    for expected in [
+        "Content-Security-Policy",
+        "data-kind=\"declared_and_observed\"",
+        "data-kind=\"declared_only\"",
+        "data-kind=\"observed_only\"",
+        "File-cycle evidence",
+        "unresolved or external",
+    ] {
+        assert!(page.contains(expected), "{expected}");
+    }
     assert_eq!(fs::read_to_string(&file).unwrap(), source);
     assert_eq!(
         run(&["check-boundaries", "--format", "json"]).status.code(),

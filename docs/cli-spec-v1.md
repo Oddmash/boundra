@@ -263,7 +263,7 @@ Git references or failed/empty scans return 2. Nothing is modified.
 ## 4. Rule explanations
 
 `boundra explain BR-001 [--format text|json]` explains a built-in boundary
-rule without loading a workspace. Rule codes BR-001 through BR-010 are accepted
+rule without loading a workspace. Rule codes BR-001 through BR-012 are accepted
 case-insensitively. Text includes the cause, valid and invalid examples, and
 resolution guidance. JSON contains `rule`, `title`, `description`, `reason`,
 `invalid_example`, `valid_example`, `suggestion`, and `meta.command`. Unknown
@@ -349,3 +349,21 @@ Invalid commands, snapshots, configuration or domain names exit 2, and failures
 to scan live sources exit 3. Paths and counts reflect audit coverage and lexical
 resolution. Use `check-boundaries` for enforcement and `impact` for its existing
 declared-graph contract.
+
+### Offline dependency report
+
+Save a standalone report with `boundra audit --format html --file-cycles > audit.html`.
+Open the file in a browser to search domain names, filter relationship kinds, and
+expand a relationship to see source evidence. Domain coverage shows files scanned
+and observed incoming/outgoing relationship counts. The optional cycle section
+reports ambiguous and unresolved or external file imports separately from domain
+relationships. No network connection is needed. Text and JSON remain available
+for terminal and automation workflows.
+
+### GitHub Actions template
+
+Run `boundra ci-template` to print a GitHub Actions workflow for a pnpm project.
+The repository must declare pnpm in `packageManager`, commit its lockfile, and
+install Boundra as a project dependency. The workflow checks the project on
+pull requests and requires at least one scanned domain. Save the output under
+`.github/workflows/` after reviewing it. The command writes only to stdout.

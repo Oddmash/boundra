@@ -59,6 +59,21 @@ by this rule.
 Files in the configured workspace packages root, excluding discovered domain
 files, must use the target domain's declared public API.
 
+### BR-011: Transitive domain denials (opt-in)
+
+Reports observed paths of at least two domain hops to targets listed in
+`checkBoundaries.denyDomainDependencies`. The diagnostic includes the shortest
+path and anchors it to its first source import. See ADR 0020 for scan coverage
+and exception behavior.
+
+### BR-012: Domain source layout (opt-in)
+
+Reports scanned domain source files outside a recognized layer, including
+files without imports. The supported layers are `client`, `server`, `shared`,
+`mcp`, and `tests`. Compact single-layer domain layouts keep their existing
+layer inference. For an exception, use the exact workspace-relative file path
+and the literal `<file-layout>` as `importPath`. See ADR 0022.
+
 Enable these additive rules through `checkBoundaries.additionalRules`. They
 are off by default and cannot disable BR-001 through BR-007. See ADR 0018.
 A narrowly scoped exception may be declared in `checkBoundaries.additionalRuleExceptions` with an enabled rule ID, exact source file, exact import specifier and nonempty reason. Hard rules still report independently. See ADR 0019.

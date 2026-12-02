@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::commands::add_dependency::AddDependencyOptions;
 use crate::commands::audit::query::{Query, QueryOptions};
-use crate::commands::audit::AuditOptions;
+use crate::commands::audit::{AuditFormat, AuditOptions};
 use crate::commands::baseline::{BaselineAction, BaselineOptions};
 use crate::commands::changed::ChangedOptions;
 use crate::commands::check_boundaries::CheckBoundariesOptions;
@@ -25,6 +25,7 @@ pub(crate) enum Command {
     Query(QueryOptions),
     Baseline(BaselineOptions),
     Changed(ChangedOptions),
+    CiTemplate,
     CheckBoundaries(CheckBoundariesOptions),
     CreateDomain(CreateDomainOptions),
     GraphDomains(GraphDomainsOptions),
@@ -81,6 +82,8 @@ pub(crate) fn parse_command(args: &[String]) -> Result<Command, String> {
             [flag, root] if flag == "--root" && !root.is_empty() => Ok(Command::Mcp(root.into())),
             _ => Err("mcp requires --root <workspace-path>".into()),
         },
+        "ci-template" if args.len() == 1 => Ok(Command::CiTemplate),
+        "ci-template" => Err("ci-template does not accept options".into()),
         "completions" => match &args[1..] {
             [shell] => crate::commands::completions::Shell::parse(shell).map(Command::Completions),
             _ => Err("completions requires exactly one shell: bash, zsh or fish".into()),
@@ -140,7 +143,7 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     let mut options = AuditOptions {
         file_cycles: false,
         root: PathBuf::from("."),
-        format: OutputFormat::Text,
+        format: AuditFormat::Text,
     };
     let mut index = 0;
     while index < args.len() {
@@ -170,7 +173,15 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
         }
         match key {
             "--root" => options.root = PathBuf::from(value),
-            "--format" => options.format = parse_output_format(value)?,
+            "--format" => {
+                options.format = match value {
+                    "html" => AuditFormat::Html,
+                    _ => match parse_output_format(value)? {
+                        OutputFormat::Text => AuditFormat::Text,
+                        OutputFormat::Json => AuditFormat::Json,
+                    },
+                };
+            }
             _ => return Err(format!("unknown option: {key}")),
         }
         index += 1;

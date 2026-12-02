@@ -1851,3 +1851,20 @@ fn check_boundaries_keeps_project_errors_machine_readable() {
         .is_some_and(|value| value.contains("fix the reported config")));
     assert_eq!(json["meta"]["command"], "check-boundaries");
 }
+
+#[test]
+fn ci_template_prints_a_workflow_without_writing_files() {
+    let root = create_temp_dir("ci-template");
+    let output = run_boundra(&root, &["ci-template"]);
+    assert!(output.status.success());
+    let workflow = String::from_utf8(output.stdout).unwrap();
+    assert!(workflow.contains("pnpm install --frozen-lockfile"));
+    assert!(workflow.contains("check-boundaries --format github --min-domains 1"));
+    assert!(fs::read_dir(&root).unwrap().next().is_none());
+    assert_eq!(
+        run_boundra(&root, &["ci-template", "--apply"])
+            .status
+            .code(),
+        Some(2)
+    );
+}

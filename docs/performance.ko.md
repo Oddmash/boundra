@@ -50,3 +50,5 @@ CI는 의도적으로 넓게 설정된 상한을 적용하여 1,000개 파일의
 각 릴리스 후보에서 벤치마크를 다시 실행하고 실질적으로 달라진 결과를 해당 릴리스 노트에 기록하세요. 하드웨어가 서로 다른 결과를 동등한 조건의 결과처럼 비교하지 마세요. Linux CI는 `/usr/bin/time`을 통해 최대 RSS를 보고합니다.
 
 리소스 사용량을 읽을 수 없는 환경에서는 `--no-rss`로 `/usr/bin/time`을 호출하지 않고 경과 시간만 측정할 수 있습니다. RSS는 null로 표시되며 메모리 회귀 비교에 사용하지 마세요.
+
+스캔당 한 번 ignore 패턴 경계 문자열을 사전 계산합니다. `cargo test --release -p boundra-parser compare_ignore_matcher_performance -- --ignored --nocapture`로 매처 CPU 비용을 비교하고, `BOUNDRA_PROFILE_FILES=10000 cargo test --release -p boundra-cli --test analysis-profile -- --ignored --nocapture`로 로딩·스캔·규칙 평가 시간을 측정합니다. 로컬 darwin-arm64 합성 환경의 100개 도메인·10,000개 모듈에서 후속 스캔 중앙값은 416.28ms에서 378.47ms로 바뀌었습니다. 별도의 100,000개 경로 비교에서는 두 방식에 같은 경로 정규화를 적용했습니다. 매칭 시간 중앙값은 기존 방식이 152.5ms, 사전 컴파일 방식이 31.6ms였으며 무시 여부는 모두 같았습니다. 탐색적 수치이며 전체 성능이나 RSS 보장은 아닙니다.
