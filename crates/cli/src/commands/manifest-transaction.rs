@@ -1,16 +1,20 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use boundra_core::DomainManifest;
+use boundra_core::{load_project_model, DomainManifest};
 use boundra_rules::BoundaryContext;
+
+use crate::commands::manifest_lock::ManifestWriteLock;
 
 pub(super) fn apply(
     root: &Path,
     manifest_file: &str,
     context: &BoundaryContext,
+    denied: &BTreeMap<String, Vec<String>>,
     planned: &BTreeMap<String, DomainManifest>,
 ) -> io::Result<()> {
     let manifest = Path::new(manifest_file);
@@ -24,6 +28,19 @@ pub(super) fn apply(
         ));
     }
     let workspace = root.canonicalize()?;
+    let _lock = ManifestWriteLock::acquire(&workspace)?;
+    let current = load_project_model(&workspace)?;
+    if current.domains != context.domains
+        || current.domain_roots != context.domain_roots
+        || current.path_aliases != context.path_aliases
+        || current.config.domain.manifest_file != manifest_file
+        || current.config.check_boundaries.deny_domain_dependencies != *denied
+    {
+        return Err(io::Error::other(
+            "the project or dependency graph changed during reconciliation",
+        ));
+    }
+
     let mut edits = Vec::new();
     for (name, next) in planned {
         let previous = &context.domains[name].depends_on;
@@ -119,15 +136,20 @@ fn commit(edits: &[Edit], rename: impl Fn(&Path, &Path) -> io::Result<()>) -> io
     for (index, edit) in edits.iter().enumerate() {
         if let Err(error) = edit
             .verify(&edit.original)
-            .and_then(|()| rename(&edit.staged_replacement.0, &edit.path))
+            .and_then(|()| rename(&edit.staged_replacement.path, &edit.path))
         {
             let mut rollback_failures = Vec::new();
             for prior in edits[..index].iter().rev() {
                 if let Err(rollback) = prior
                     .verify(&prior.replacement)
-                    .and_then(|()| rename(&prior.staged_original.0, &prior.path))
+                    .and_then(|()| rename(&prior.staged_original.path, &prior.path))
                 {
-                    rollback_failures.push(format!("{} ({rollback})", prior.path.display()));
+                    prior.staged_original.keep.set(true);
+                    rollback_failures.push(format!(
+                        "{} ({rollback}); original bytes retained at {}",
+                        prior.path.display(),
+                        prior.staged_original.path.display(),
+                    ));
                 }
             }
             if rollback_failures.is_empty() {
@@ -149,7 +171,21 @@ fn changed(path: &Path) -> io::Error {
     ))
 }
 
-struct StagedFile(PathBuf);
+struct StagedFile {
+    path: PathBuf,
+    keep: Cell<bool>,
+}
+
+fn open_staged_file(path: &Path) -> io::Result<fs::File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
 
 impl StagedFile {
     fn new(directory: &Path, bytes: &[u8], mode: fs::Permissions) -> io::Result<Self> {
@@ -160,12 +196,15 @@ impl StagedFile {
                 ".boundra-dependency-{}-{nonce}.tmp",
                 std::process::id()
             ));
-            let mut file = match OpenOptions::new().write(true).create_new(true).open(&path) {
+            let mut file = match open_staged_file(&path) {
                 Ok(file) => file,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(error),
             };
-            let staged = Self(path);
+            let staged = Self {
+                path,
+                keep: Cell::new(false),
+            };
             let result = file
                 .write_all(bytes)
                 .and_then(|()| file.set_permissions(mode))
@@ -179,7 +218,9 @@ impl StagedFile {
 
 impl Drop for StagedFile {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
+        if !self.keep.get() {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -189,41 +230,138 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn restores_prior_bytes_if_a_later_rename_fails() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "boundra-manifest-rollback-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir(&root).unwrap();
-        {
-            let edits: Vec<_> = ["first.json", "second.json"]
+    struct TestWorkspace(PathBuf);
+
+    impl TestWorkspace {
+        fn new() -> Self {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = std::env::temp_dir()
+                .join(format!("boundra-manifest-{}-{nonce}", std::process::id()));
+            fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+
+        fn stage_edits(&self) -> Vec<Edit> {
+            ["first.json", "second.json"]
                 .into_iter()
                 .map(|name| {
-                    let path = root.join(name);
+                    let path = self.0.join(name);
                     fs::write(&path, "before").unwrap();
                     let permissions = path.metadata().unwrap().permissions();
                     Edit::stage(path, b"before".to_vec(), b"after".to_vec(), permissions).unwrap()
                 })
-                .collect();
-            let error = commit(&edits, |source, destination| {
-                if destination.ends_with("second.json") {
-                    Err(io::Error::other("simulated final rename failure"))
-                } else {
-                    fs::rename(source, destination)
-                }
-            })
-            .unwrap_err();
-            assert_eq!(error.to_string(), "simulated final rename failure");
-            assert!(edits
-                .iter()
-                .all(|edit| fs::read(&edit.path).unwrap() == b"before"));
+                .collect()
         }
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
-        fs::remove_dir_all(root).unwrap();
+    }
+
+    impl Drop for TestWorkspace {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn restores_prior_bytes_if_a_later_rename_fails() {
+        let workspace = TestWorkspace::new();
+        let edits = workspace.stage_edits();
+        let error = commit(&edits, |source, destination| {
+            if destination.ends_with("second.json") {
+                Err(io::Error::other("simulated final rename failure"))
+            } else {
+                fs::rename(source, destination)
+            }
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "simulated final rename failure");
+        assert!(edits
+            .iter()
+            .all(|edit| fs::read(&edit.path).unwrap() == b"before"));
+        drop(edits);
+        assert_eq!(fs::read_dir(&workspace.0).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn retains_original_when_rollback_fails() {
+        let workspace = TestWorkspace::new();
+        let edits = workspace.stage_edits();
+        let recovery = edits[0].staged_original.path.clone();
+        let error = commit(&edits, |source, destination| {
+            if source == recovery || destination.ends_with("second.json") {
+                Err(io::Error::other("simulated rename failure"))
+            } else {
+                fs::rename(source, destination)
+            }
+        })
+        .unwrap_err();
+        assert!(error.to_string().contains(&recovery.display().to_string()));
+        drop(edits);
+        assert_eq!(fs::read(&recovery).unwrap(), b"before");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn creates_empty_staging_file_with_owner_only_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let workspace = TestWorkspace::new();
+        let file = open_staged_file(&workspace.0.join("staged")).unwrap();
+        let metadata = file.metadata().unwrap();
+        assert_eq!(metadata.len(), 0);
+        assert_eq!(metadata.permissions().mode() & 0o077, 0);
+    }
+
+    #[test]
+    fn rejects_a_plan_when_another_manifest_has_changed() {
+        let workspace = TestWorkspace::new();
+        for name in ["order", "billing"] {
+            let domain = workspace.0.join("domains").join(name);
+            fs::create_dir_all(&domain).unwrap();
+            fs::write(
+                domain.join("domain.json"),
+                serde_json::json!({
+                    "name": name, "publicApi": { "client": [], "server": [], "shared": [] },
+                    "dependsOn": [],
+                })
+                .to_string(),
+            )
+            .unwrap();
+        }
+        let snapshot = load_project_model(&workspace.0).unwrap();
+        let context = BoundaryContext {
+            apps_path: snapshot.config.paths.apps,
+            domains_path: snapshot.config.paths.domains,
+            packages_path: snapshot.config.paths.packages,
+            domains: snapshot.domains,
+            domain_roots: snapshot.domain_roots,
+            path_aliases: snapshot.path_aliases,
+        };
+        let mut planned = context.domains.clone();
+        planned
+            .get_mut("billing")
+            .unwrap()
+            .depends_on
+            .push("order".into());
+        let target = workspace.0.join("domains/billing/domain.json");
+        let original = fs::read(&target).unwrap();
+        let other = workspace.0.join("domains/order/domain.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&other).unwrap()).unwrap();
+        manifest["dependsOn"] = serde_json::json!(["billing"]);
+        fs::write(&other, manifest.to_string()).unwrap();
+
+        let error = apply(
+            &workspace.0,
+            "domain.json",
+            &context,
+            &BTreeMap::new(),
+            &planned,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("dependency graph changed"));
+        assert_eq!(fs::read(target).unwrap(), original);
+        assert!(!workspace.0.join(".boundra-dependency.lock").exists());
     }
 }

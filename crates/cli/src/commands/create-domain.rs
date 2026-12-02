@@ -3,6 +3,8 @@ use std::path::{Component, Path, PathBuf};
 
 use boundra_core::{load_config, load_project_model, PublicApi};
 
+use super::manifest_lock::ManifestWriteLock;
+
 use crate::output::{print_error, CliDiagnostic};
 use crate::util::{display_path, is_kebab_case};
 
@@ -39,6 +41,10 @@ pub(crate) fn run(options: &CreateDomainOptions) -> i32 {
         }
     }
 
+    let _lock = match ManifestWriteLock::acquire_for_command(&options.root) {
+        Ok(lock) => lock,
+        Err(code) => return code,
+    };
     let config = match load_config(&options.root) {
         Ok(config) => config,
         Err(err) => {

@@ -327,13 +327,18 @@ the edge is incompatible with the earlier choices in that plan.
 
 A plan writes no files. Review each proposed declaration and explicitly apply
 it from the audited workspace root with the shown `add-dependency` command.
-The apply command revalidates the current project. Re-run the audit after changing source or config. The plan
-does not propose removals from missing scan evidence.
+The apply command revalidates the current project. Re-run the audit after changing
+source or configuration. The plan never proposes removals from missing scan evidence.
 
 After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
 the currently proposed declarations as a batch. The command refuses the batch
-when any edge requires manual review or when a target manifest has changed
-since it was read. It stages both the replacement and original bytes before
-writing. If a write fails, it restores earlier changes when their files still
-contain the applied bytes. A file changed externally during the operation is
-reported for manual recovery. A successful repeat has zero pending declarations.
+when any edge requires manual review or when the manifest graph has changed
+since planning. Boundra manifest writers hold a workspace lock during writes.
+Wait for other writers to finish before retrying. After an interrupted writer,
+confirm it has exited before removing a leftover `.boundra-dependency.lock`.
+
+The command stages both the replacement and original bytes before writing.
+If a write fails, it restores earlier changes when their files still contain
+the applied bytes. When a restore fails, the diagnostic gives the retained
+original file path for manual recovery. Avoid editing manifests with external
+tools during a batch. A successful repeat has zero pending declarations.

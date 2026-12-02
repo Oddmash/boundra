@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use boundra_core::load_project_model;
 use serde_json::Value;
 
+use super::manifest_lock::ManifestWriteLock;
+
 use crate::output::{print_error, CliDiagnostic};
 use crate::util::{camel_case, display_path, pascal_case};
 
@@ -24,6 +26,10 @@ pub(crate) enum GenerateKind {
 }
 
 pub(crate) fn run(options: &GenerateOptions) -> i32 {
+    let _lock = match ManifestWriteLock::acquire_for_command(&options.root) {
+        Ok(lock) => lock,
+        Err(code) => return code,
+    };
     let project = match load_project_model(&options.root) {
         Ok(project) => project,
         Err(err) => {

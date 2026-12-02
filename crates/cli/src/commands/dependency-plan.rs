@@ -93,7 +93,7 @@ pub(super) fn run(
                 "dependency plan includes edges that require manual review".into(),
             ));
         }
-        transaction::apply(root, manifest_file, context, &planned_domains)
+        transaction::apply(root, manifest_file, context, denied, &planned_domains)
             .map_err(|err| (3, err.to_string()))?;
         Some(candidates.len())
     } else {

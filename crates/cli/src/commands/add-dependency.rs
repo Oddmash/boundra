@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use boundra_core::{find_domain_dependency_cycle, load_project_model};
 use serde_json::Value;
 
+use super::manifest_lock::ManifestWriteLock;
+
 use crate::output::{print_error, CliDiagnostic};
 use crate::util::display_path;
 
@@ -16,6 +18,14 @@ pub(crate) struct AddDependencyOptions {
 }
 
 pub(crate) fn run(options: &AddDependencyOptions) -> i32 {
+    let _lock = if options.dry_run {
+        None
+    } else {
+        match ManifestWriteLock::acquire_for_command(&options.root) {
+            Ok(lock) => Some(lock),
+            Err(code) => return code,
+        }
+    };
     let project = match load_project_model(&options.root) {
         Ok(project) => project,
         Err(err) => {
