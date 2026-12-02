@@ -851,8 +851,7 @@ fn directory_aliases_can_resolve_workspace_root_indexes() {
     let run = |args: &[&str], expected| {
         let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
             .args(args)
-            .args(["--format=json", "--root"])
-            .arg(&root)
+            .arg("--format=json")
             .current_dir(&root)
             .output()
             .unwrap();
