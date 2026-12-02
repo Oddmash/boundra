@@ -85,6 +85,9 @@ fn audit_reports_dependency_drift_without_changing_workspace() {
     assert!(String::from_utf8_lossy(&run(&["audit"]).stdout).contains("observed_only"));
     let html = run(&["audit", "--file-cycles", "--format=html"]);
     assert!(html.status.success());
+    let policy = String::from_utf8_lossy(&html.stdout);
+    assert!(policy.contains("script-src 'sha256-"));
+    assert!(!policy.contains("script-src 'unsafe-inline'"));
     let page = String::from_utf8(html.stdout).unwrap();
     for expected in [
         "Content-Security-Policy",

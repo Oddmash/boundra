@@ -6,6 +6,36 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
+### Added
+
+- Save a self-contained dependency audit as HTML with search, filters, evidence, and optional cycle details.
+- Print a reviewable GitHub Actions workflow for pnpm projects with `boundra ci-template`.
+- Add opt-in BR-011 for transitive domain denials and BR-012 for domain source layout.
+
+### Changed
+
+- Compile scan ignore patterns once per traversal while preserving match behavior.
+
+## [0.10.1] - 2026-12-02
+
+### Fixed
+
+- Preserve dependency evidence and source line numbers after local named exports.
+
+## [0.10.0] - 2026-12-02
+
+### Added
+
+- Add `boundra stats`, `boundra why`, and `boundra diff` for coupling, path evidence, and audit snapshot comparison.
+- Allow enabled additional rules to report warnings through `additionalRuleSeverity`.
+- Document existing-project adoption, version migration, and the verified Next.js development watcher workflow.
+
+### Fixed
+
+- Keep ambiguous file-cycle targets unresolved when a fallback crosses an unscanned symbolic link.
+
 ## [0.9.1] - 2026-12-02
 
 ### Fixed
