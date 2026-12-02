@@ -167,14 +167,18 @@ fn extract_imports_from_content(content: &str) -> Vec<(usize, String)> {
         // 여러 줄 import/export/require/import()는 한 줄씩 이어 붙인 뒤
         // 실제 import path를 찾을 수 있을 때 한 번만 기록한다.
         if let Some(pending) = pending_statement.as_mut() {
-            pending.statement.push(' ');
-            pending.statement.push_str(trimmed);
-
-            if let Some(import_path) = pending.extract_import_path() {
-                imports.push((pending.start_line, import_path));
+            if pending.named_export_ended_before(trimmed) {
                 pending_statement = None;
+            } else {
+                pending.statement.push(' ');
+                pending.statement.push_str(trimmed);
+
+                if let Some(import_path) = pending.extract_import_path() {
+                    imports.push((pending.start_line, import_path));
+                    pending_statement = None;
+                }
+                continue;
             }
-            continue;
         }
 
         // 정적 import/export는 가장 흔한 형태라 먼저 처리한다.
@@ -249,6 +253,18 @@ impl PendingStatement {
         }
     }
 
+    fn named_export_ended_before(&self, line: &str) -> bool {
+        if self.kind != PendingStatementKind::Static || !is_named_export(&self.statement) {
+            return false;
+        }
+        let statement = self.statement.trim_end();
+        let begins_from_clause = line
+            .strip_prefix("from")
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace));
+        statement.ends_with(';')
+            || (statement.ends_with('}') && !line.is_empty() && !begins_from_clause)
+    }
+
     fn extract_import_path(&self) -> Option<String> {
         match self.kind {
             PendingStatementKind::Static => extract_static_import_path(&self.statement),
@@ -269,10 +285,11 @@ fn starts_static_import_or_export(line: &str) -> bool {
     // export async function 같은 일반 export는 import path가 없으므로 제외한다.
     line.starts_with("import ")
         || (line.starts_with("export ")
-            && (line.contains(" from ")
-                || line.starts_with("export {")
-                || line.starts_with("export type {")
-                || line.starts_with("export *")))
+            && (line.contains(" from ") || is_named_export(line) || line.starts_with("export *")))
+}
+
+fn is_named_export(line: &str) -> bool {
+    line.starts_with("export {") || line.starts_with("export type {")
 }
 
 fn extract_static_import_path(statement: &str) -> Option<String> {
@@ -587,6 +604,45 @@ mod tests {
 
         let imports = extract_imports_from_content(content);
         assert_eq!(imports, vec![(1, "../server/checkout".to_string())]);
+    }
+
+    #[test]
+    fn preserves_line_numbers_after_local_named_exports() {
+        let content = "export {};
+import './side-effect';
+export { local }
+
+import { other } from './other';
+export type {
+  LocalType,
+};
+const lazy = import('./lazy');
+";
+        assert_eq!(
+            extract_imports_from_content(content),
+            [
+                (2, "./side-effect".into()),
+                (5, "./other".into()),
+                (9, "./lazy".into())
+            ],
+        );
+    }
+
+    #[test]
+    fn accepts_from_after_a_closed_named_export_list() {
+        let content = "export {
+  shared,
+}
+
+from
+  './remote';
+export type { Shape }
+from './shape';
+";
+        assert_eq!(
+            extract_imports_from_content(content),
+            [(1, "./remote".into()), (7, "./shape".into())],
+        );
     }
 
     #[test]
