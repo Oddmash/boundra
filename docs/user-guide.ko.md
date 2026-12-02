@@ -62,6 +62,8 @@ pnpm exec boundra check-boundaries --format json --min-domains 1
 
 기존 구조에 manifest를 추가할 때는 `publicApi`의 세 목록을 모두 명시하세요. 사용하지 않는 계층은 빈 목록으로 적어야 기본 경로를 찾지 않습니다. 앱에서 워크스페이스 패키지 이름으로 가져오는 경우 분석기가 해당 경로를 찾는지 확인하세요. 예를 들어 루트 TypeScript 설정에 시험 도메인의 기존 공개 경로를 연결하고, manifest에서 경로 하나를 임시로 빼서 예상한 진단이 나오는지 확인할 수 있습니다.
 
+로컬 개발과 CI에서 같은 CLI 버전을 고정하세요. 자동화에서는 문서에 명시된 패키지 진입점을 사용하고, 버전을 올린 뒤 검사 보고서의 `status`, `meta`, `violations` 필드를 비교하세요. `audit --dependency-plan`을 검토한 다음 `--apply`를 실행하세요. 수동 검토가 필요한 의존성은 import 위치를 확인하고 변경 후 미리보기를 다시 실행하세요. [VueUse 적용 기록](https://github.com/Oddmash/boundra/blob/main/docs/dogfooding-notes.md#2026-12-02-vueuse-workspace-adoption)에서 기존 TypeScript 워크스페이스에 적용한 사례를 볼 수 있습니다. [LSP 미리보기](https://github.com/Oddmash/boundra/tree/main/editors/lsp)를 쓰는 통합은 검증한 리비전에 고정하세요.
+
 <a id="3-declare-public-interfaces"></a>
 
 ## 3. 경계 규칙
