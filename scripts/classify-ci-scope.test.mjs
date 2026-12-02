@@ -6,7 +6,7 @@ const none = { runtime: false, cli: false, integration: false, notes: false };
 const all = { runtime: true, cli: true, integration: true, notes: true };
 for (const [name, paths, expected] of [
   ["landing only", ["site/src/layouts/landing.astro", "site/tests/landing.spec.mjs"], none],
-  ["docs only", ["docs/user-guide.md", "README.md"], none],
+  ["docs only", ["docs/ko/user-guide.md", "README.md"], none],
   ["pages workflow", [".github/workflows/pages.yml"], none],
   ["release notes", ["docs/releases/v0-6-0.md", "CHANGELOG.md"], { ...none, notes: true }],
   ["runtime", ["packages/runtime/src/index.ts"], { ...none, runtime: true, integration: true }],

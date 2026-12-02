@@ -115,7 +115,7 @@ export const createInvoiceRoute = defineRoute({
 });
 ```
 
-Zod でスキーマを作成し、ランタイムは構造的な `parse` 契約のみに依存します。`docs/contract-schema-spec.md` と ADR 0002 を参照してください。
+Zod でスキーマを作成し、ランタイムは構造的な `parse` 契約のみに依存します。[`contract-schema-spec.md`](contract-schema-spec.md) と ADR 0002 を参照してください。
 
 ## 6. 自ら利用するルール
 

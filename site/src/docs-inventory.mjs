@@ -1,5 +1,6 @@
 export const groups = [
   {
+    anchor: "start-here",
     label: "Start here",
     items: [
       ["user-guide", "User guide"],
@@ -9,6 +10,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "architecture",
     label: "Architecture",
     items: [
       ["architecture", "Architecture"],
@@ -18,6 +20,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "runtime-and-frameworks",
     label: "Runtime and frameworks",
     items: [
       ["contract-schema-spec", "Contracts"],
@@ -28,6 +31,7 @@ export const groups = [
     ],
   },
   {
+    anchor: "reference",
     label: "Reference",
     items: [
       ["cli-spec-v1", "CLI commands"],
@@ -43,3 +47,13 @@ export const groups = [
 
 export const publicLocales = ["en", "ko", "ja", "zh-cn"];
 export const publicSlugs = groups.flatMap(({ items }) => items.map(([slug]) => slug)).filter(slug => slug !== "example");
+
+export const publicDocSource = (slug, locale) => locale + "/" + slug + ".md";
+export const publicDocSlug = (slug, locale) => slug + (locale === "en" ? "" : "." + locale);
+
+export function parsePublicDocSource(source) {
+  const match = /^([^/]+)\/([a-z0-9-]+)\.md$/.exec(source);
+  if (!match) return;
+  const [, locale, slug] = match;
+  if (publicLocales.includes(locale) && publicSlugs.includes(slug)) return { locale, slug };
+}

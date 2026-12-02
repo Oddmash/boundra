@@ -2,9 +2,9 @@
 
 # Boundra 사용 가이드
 
-[English](user-guide.md) · [日本語](user-guide.ja.md) · [简体中文](user-guide.zh-cn.md)
+[English](../en/user-guide.md) · [日本語](../ja/user-guide.md) · [简体中文](../zh-cn/user-guide.md)
 
-Boundra는 Rust 기반 소스 아키텍처 검사기와 프레임워크 중립적인 TypeScript 계약 런타임을 결합합니다. 이 가이드는 공개된 v0.9.0 동작을 기준으로 합니다. 새로운 프레임워크, 호스팅 서비스 또는 자동 API 서버를 전제로 하지 않습니다.
+Boundra는 Rust 기반 소스 아키텍처 검사기와 프레임워크 중립적인 TypeScript 계약 런타임을 결합합니다. 먼저 작은 도메인에 적용하고, 검사 범위를 확인하면서 적용 대상을 넓혀 보세요. 새로운 프레임워크, 호스팅 서비스 또는 자동 API 서버를 전제로 하지 않습니다.
 
 <a id="1-install-and-verify"></a>
 
@@ -58,7 +58,7 @@ pnpm exec boundra migrate --from src --format json
 pnpm exec boundra check-boundaries --format json --min-domains 1
 ```
 
-시험 도메인의 manifest가 준비되면 `--min-domains 1`로 검사에 도메인이 포함됐는지 확인하세요. 도메인이나 확장자가 빠지거나 별칭이 해석되지 않으면 진단이 없는 보고서의 커버리지도 제한됩니다. 문서에 명시된 패키지 진입점을 사용하세요. [설정 명세](config-spec.ko.md), [패키지와 프레임워크 API](framework-surface.ko.md), [릴리스 노트](https://github.com/Oddmash/boundra/releases)를 참고하세요.
+시험 도메인의 manifest가 준비되면 `--min-domains 1`로 검사에 도메인이 포함됐는지 확인하세요. 도메인이나 확장자가 빠지거나 별칭이 해석되지 않으면 진단이 없는 보고서의 커버리지도 제한됩니다. 문서에 명시된 패키지 진입점을 사용하세요. [설정 명세](config-spec.md), [패키지와 프레임워크 API](framework-surface.md), [릴리스 노트](https://github.com/Oddmash/boundra/releases)를 참고하세요.
 
 기존 구조에 manifest를 추가할 때는 `publicApi`의 세 목록을 모두 명시하세요. 사용하지 않는 계층은 빈 목록으로 적어야 기본 경로를 찾지 않습니다. 앱에서 워크스페이스 패키지 이름으로 가져오는 경우 분석기가 해당 경로를 찾는지 확인하세요. 예를 들어 루트 TypeScript 설정에 시험 도메인의 기존 공개 경로를 연결하고, manifest에서 경로 하나를 임시로 빼서 예상한 진단이 나오는지 확인할 수 있습니다.
 
@@ -127,7 +127,7 @@ const order = await getOrder(client, { orderId: "order-001" });
 console.log(order);
 ```
 
-빈 주문 ID는 전송 전에 RUNTIME-001로 거부되어야 합니다. 유효하지 않은 결과는 RUNTIME-002로 거부되어야 합니다. 커밋된 [order-billing 예제](../examples/order-billing)는 쿼리, 뮤테이션 및 라우트를 함께 실행합니다. 워크스페이스 의존성과 Rust를 설치한 뒤 Boundra 저장소에서 `pnpm verify-example`을 실행하세요.
+빈 주문 ID는 전송 전에 RUNTIME-001로 거부되어야 합니다. 유효하지 않은 결과는 RUNTIME-002로 거부되어야 합니다. 커밋된 [order-billing 예제](../../examples/order-billing)는 쿼리, 뮤테이션 및 라우트를 함께 실행합니다. 워크스페이스 의존성과 Rust를 설치한 뒤 Boundra 저장소에서 `pnpm verify-example`을 실행하세요.
 
 <a id="5-connect-an-actual-backend"></a>
 

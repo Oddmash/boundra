@@ -25,7 +25,7 @@ jobs:
       - run: pnpm exec boundra check-boundaries --root . --format json
 ```
 
-对于 npm 项目，将最后两条命令分别替换为 `npm ci` 与 `npx boundra check-boundaries --root . --format json`。原生启动器在首次使用时获取匹配的已发布 CLI。离线或不受支持平台的要求，请参阅[安装](cli-install.md)。在已发布的 v0.6.0 中，空扫描可能在发出警告的同时通过；请检查 JSON 覆盖率计数。如果项目要求最低领域数量，请使用[使用指南](user-guide.md)中的覆盖率检查。
+对于 npm 项目，将最后两条命令分别替换为 `npm ci` 与 `npx boundra check-boundaries --root . --format json`。原生启动器在首次使用时获取匹配的已发布 CLI。离线或不受支持平台的要求，请参阅[安装](cli-install.md)。在已发布的 v0.6.0 中，空扫描可能在发出警告的同时通过；请检查 JSON 覆盖率计数。如果项目要求最低领域数量，请使用[使用指南](../en/user-guide.md)中的覆盖率检查。
 
 ## Boundra 仓库验证
 

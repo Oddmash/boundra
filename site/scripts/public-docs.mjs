@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-import { groups, publicLocales, publicSlugs } from "../src/docs-inventory.mjs";
+import { groups, publicLocales, publicSlugs, parsePublicDocSource, publicDocSlug, publicDocSource } from "../src/docs-inventory.mjs";
 
 export const PUBLIC_SITE = "https://oddmash.github.io";
 export const PUBLIC_BASE = "/boundra";
@@ -22,15 +22,13 @@ const exampleLabels = {
   "zh-cn": "订单与账单示例",
 };
 
-const localeSuffix = (locale) => locale === "en" ? "" : "." + locale;
-const sourceName = (slug, locale) => slug + localeSuffix(locale) + ".md";
 const artifactPath = (slug, locale) => "llms/" + locale + "/" + slug + ".md";
-const htmlPath = (slug, locale) => "docs/" + slug + localeSuffix(locale) + "/";
+const htmlPath = (slug, locale) => "docs/" + publicDocSlug(slug, locale) + "/";
 const examplePath = (locale) => "docs/" + (locale === "en" ? "" : locale + "/") + "example/";
 const docsPath = (locale) => "docs/" + (locale === "en" ? "" : locale + "/");
 const canonicalBase = (site, base) => new URL(base.replace(/\/+$/, "") + "/", site);
 
-function publicLink(target, context, languageSwitch) {
+function publicLink(target, context) {
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) return target;
   const { slug, locale, baseUrl } = context;
   if (target.startsWith("#")) return new URL(htmlPath(slug, locale) + target, baseUrl).href;
@@ -42,13 +40,12 @@ function publicLink(target, context, languageSwitch) {
   const hashIndex = target.indexOf("#");
   const path = hashIndex === -1 ? target : target.slice(0, hashIndex);
   const hash = hashIndex === -1 ? "" : target.slice(hashIndex);
-  const cleanPath = posix.normalize(path);
+  const cleanPath = posix.join(locale, path);
   if (cleanPath === "../examples/order-billing") return new URL(examplePath(locale) + hash, baseUrl).href;
   if (cleanPath.startsWith("assets/")) return new URL("docs/" + cleanPath + hash, baseUrl).href;
-  const match = /^([a-z0-9-]+)(?:\.(ko|ja|zh-cn))?\.md$/.exec(cleanPath);
-  assert(match && publicSlugs.includes(match[1]), "Unexpected public documentation link in " + sourceName(slug, locale) + ": " + target);
-  const [, targetSlug, explicitLocale] = match;
-  const targetLocale = explicitLocale || (languageSwitch || hash ? "en" : locale);
+  const doc = parsePublicDocSource(cleanPath);
+  assert(doc, "Unexpected public documentation link in " + publicDocSource(slug, locale) + ": " + target);
+  const { slug: targetSlug, locale: targetLocale } = doc;
   if (hash) return new URL(htmlPath(targetSlug, targetLocale) + hash, baseUrl).href;
   return new URL(artifactPath(targetSlug, targetLocale), baseUrl).href;
 }
@@ -69,14 +66,12 @@ export function rewriteMarkdownLinks(markdown, context) {
       return line;
     }
     if (/^(?: {4}|\t)/.test(line)) return line;
-    const languageSwitch = context.slug === "user-guide" && line.split(" · ").length > 1
-      && line.split(" · ").every(part => /^\[[^\]]+\]\(user-guide(?:\.(?:ko|ja|zh-cn))?\.md\)$/.test(part.trim()));
     return line.replace(/(?<!\\)(!?\[(?:\\.|[^\]\\])+\]\()(<[^>\n]+>|[^\s)\n]+)(?=\s*(?:["'][^)\n]*["'])?\))|(`+)(.*?)\3/g,
       (token, prefix, rawTarget) => {
         if (!prefix) return token;
         const wrapped = rawTarget.startsWith("<") && rawTarget.endsWith(">");
         const target = wrapped ? rawTarget.slice(1, -1) : rawTarget;
-        const url = publicLink(target, context, languageSwitch);
+        const url = publicLink(target, context);
         return prefix + (wrapped ? "<" + url + ">" : url);
       });
   }).join("\n");
@@ -122,9 +117,9 @@ async function expectedOutputs({ docsRoot = docsRootDefault, rootPackage = rootP
           index.push("- [" + exampleLabels[locale] + " (HTML)](" + new URL(examplePath(locale), baseUrl).href + ")");
           continue;
         }
-        const source = await readFile(join(docsDir, sourceName(slug, locale)), "utf8");
+        const source = await readFile(join(docsDir, publicDocSource(slug, locale)), "utf8");
         const title = /^# (.+)$/m.exec(source)?.[1]?.trim();
-        assert(title, "Missing H1 in " + sourceName(slug, locale));
+        assert(title, "Missing H1 in " + publicDocSource(slug, locale));
         const path = artifactPath(slug, locale);
         outputs.set(path, rewriteMarkdownLinks(source, { slug, locale, baseUrl }));
         index.push("- [" + title + "](" + new URL(path, baseUrl).href + ")");

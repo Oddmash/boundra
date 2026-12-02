@@ -71,7 +71,7 @@ crates/
 - 桥接：NAPI-RS（未来候选方案）
 - 构建/分析：优先使用 Rust 分析器 CLI，后续再集成 TypeScript 构建
 - Monorepo：pnpm（初期），可选择引入 Nx
-- 框架接口：遵循 `docs/framework-surface.md`。
+- 框架接口：遵循 [`framework-surface.md`](framework-surface.md)。
 
 ## 5. 核心 Crate 的职责
 
