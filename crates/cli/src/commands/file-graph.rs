@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 
 use boundra_core::normalize_workspace_path;
 use boundra_parser::ImportScanReport;
-use boundra_rules::{resolve_import_path_with_context, BoundaryContext};
+use boundra_rules::{analyze_imports, BoundaryContext};
 use serde::Serialize;
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -141,9 +141,9 @@ pub(super) fn analyze(
     let mut unresolved = 0;
     let mut resolved = 0;
     let unscanned_file_exists = |candidate: &str| could_shadow_fallback(root, candidate);
-    for record in &scan.imports {
-        let source = normalize_workspace_path(&record.source_file);
-        let Some(&from) = index.get(source.as_str()) else {
+    for facts in analyze_imports(&scan.imports, context) {
+        let record = facts.record;
+        let Some(&from) = index.get(facts.source.path()) else {
             unresolved += 1;
             continue;
         };
@@ -151,13 +151,11 @@ pub(super) fn analyze(
             unresolved += 1;
             continue;
         }
-        let Some(path) =
-            resolve_import_path_with_context(&record.source_dir, &record.import_path, context)
-        else {
+        let Some(target) = facts.target else {
             unresolved += 1;
             continue;
         };
-        match resolve_scanned(&path, &index, extensions, &unscanned_file_exists) {
+        match resolve_scanned(target.path(), &index, extensions, &unscanned_file_exists) {
             Resolution::Found(to) => {
                 resolved += 1;
                 edges.entry((from, to)).or_default().push(SourceEvidence {

@@ -318,6 +318,20 @@ fn architecture_queries_report_coupling_paths_and_snapshot_changes() {
         path["path"][1]["evidence"][0]["file"],
         "domains/beta/shared/main.ts"
     );
+    let check = run(&["check-boundaries", "--format=json"]);
+    assert_eq!(check.status.code(), Some(1));
+    let check: Value = serde_json::from_slice(&check.stdout).unwrap();
+    let audit = read(&["audit", "--format=json"]);
+    let evidence = &path["path"][1]["evidence"][0];
+    assert!(check["violations"].as_array().unwrap().iter().any(|item| {
+        item["rule"] == "BR-006"
+            && item["file"] == evidence["file"]
+            && item["line"] == evidence["line"]
+            && item["import"] == evidence["import"]
+    }));
+    for field in ["scanned_file_count", "analyzed_domain_count"] {
+        assert_eq!(check["meta"][field], audit["meta"][field]);
+    }
     assert_eq!(
         read(&["why", "alpha", "isolated", "--format=json"])["path"],
         serde_json::json!([])
