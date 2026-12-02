@@ -160,21 +160,32 @@ fn extract_imports_from_content(content: &str) -> Vec<(usize, String)> {
     let mut pending_statement: Option<PendingStatement> = None;
     let content = strip_comments_preserving_strings(content);
 
-    for (idx, line) in content.lines().enumerate() {
+    let mut lines = content.lines().enumerate();
+    while let Some((idx, line)) = lines.next() {
         let line_number = idx + 1;
         let trimmed = line.trim();
 
         // 여러 줄 import/export/require/import()는 한 줄씩 이어 붙인 뒤
         // 실제 import path를 찾을 수 있을 때 한 번만 기록한다.
         if let Some(pending) = pending_statement.as_mut() {
-            pending.statement.push(' ');
-            pending.statement.push_str(trimmed);
-
-            if let Some(import_path) = pending.extract_import_path() {
-                imports.push((pending.start_line, import_path));
+            let after_from = || {
+                lines
+                    .clone()
+                    .map(|(_, line)| line.trim())
+                    .find(|line| !line.is_empty())
+            };
+            if pending.named_export_ended_before(trimmed, after_from) {
                 pending_statement = None;
+            } else {
+                pending.statement.push(' ');
+                pending.statement.push_str(trimmed);
+
+                if let Some(import_path) = pending.extract_import_path() {
+                    imports.push((pending.start_line, import_path));
+                    pending_statement = None;
+                }
+                continue;
             }
-            continue;
         }
 
         // 정적 import/export는 가장 흔한 형태라 먼저 처리한다.
@@ -249,6 +260,26 @@ impl PendingStatement {
         }
     }
 
+    fn named_export_ended_before<'a>(
+        &self,
+        line: &str,
+        after_from: impl FnOnce() -> Option<&'a str>,
+    ) -> bool {
+        if self.kind != PendingStatementKind::Static || !is_named_export(&self.statement) {
+            return false;
+        }
+        let statement = self.statement.trim_end();
+        let begins_from_clause = line.strip_prefix("from").is_some_and(|rest| {
+            if rest.is_empty() {
+                after_from().is_some_and(starts_module_string)
+            } else {
+                starts_module_string(rest.trim_start())
+            }
+        });
+        statement.ends_with(';')
+            || (statement.ends_with('}') && !line.is_empty() && !begins_from_clause)
+    }
+
     fn extract_import_path(&self) -> Option<String> {
         match self.kind {
             PendingStatementKind::Static => extract_static_import_path(&self.statement),
@@ -269,10 +300,15 @@ fn starts_static_import_or_export(line: &str) -> bool {
     // export async function 같은 일반 export는 import path가 없으므로 제외한다.
     line.starts_with("import ")
         || (line.starts_with("export ")
-            && (line.contains(" from ")
-                || line.starts_with("export {")
-                || line.starts_with("export type {")
-                || line.starts_with("export *")))
+            && (line.contains(" from ") || is_named_export(line) || line.starts_with("export *")))
+}
+
+fn starts_module_string(value: &str) -> bool {
+    value.starts_with(['\'', '"'])
+}
+
+fn is_named_export(line: &str) -> bool {
+    line.starts_with("export {") || line.starts_with("export type {")
 }
 
 fn extract_static_import_path(statement: &str) -> Option<String> {
@@ -447,6 +483,21 @@ fn collect_ts_like_files(
     options: &ScanOptions,
     acc: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
+    let ignore = options
+        .ignore
+        .iter()
+        .map(|pattern| CompiledIgnorePattern::new(pattern))
+        .collect::<Vec<_>>();
+    collect_files_with_matcher(root, dir, options, &ignore, acc)
+}
+
+fn collect_files_with_matcher(
+    root: &Path,
+    dir: &Path,
+    options: &ScanOptions,
+    ignore: &[CompiledIgnorePattern<'_>],
+    acc: &mut Vec<PathBuf>,
+) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -456,12 +507,12 @@ fn collect_ts_like_files(
             .to_string_lossy()
             .replace('\\', "/");
 
-        if should_ignore(&relative, &options.ignore) {
+        if matches_ignored_path(&relative, ignore) {
             continue;
         }
 
         if path.is_dir() {
-            collect_ts_like_files(root, &path, options, acc)?;
+            collect_files_with_matcher(root, &path, options, ignore, acc)?;
             continue;
         }
 
@@ -475,36 +526,63 @@ fn collect_ts_like_files(
             }
         }
     }
-
     Ok(())
 }
 
-fn should_ignore(relative_path: &str, patterns: &[String]) -> bool {
-    let normalized = relative_path.trim_matches('/');
-
-    patterns
-        .iter()
-        .any(|pattern| matches_ignore_pattern(normalized, pattern))
+enum CompiledIgnorePattern<'a> {
+    Segment {
+        exact: &'a str,
+        prefix: String,
+        suffix: String,
+        interior: String,
+    },
+    Prefix {
+        exact: &'a str,
+        prefix: String,
+    },
 }
 
-fn matches_ignore_pattern(path: &str, pattern: &str) -> bool {
-    let normalized_pattern = pattern.trim_matches('/');
-
-    if normalized_pattern.starts_with("**/") && normalized_pattern.ends_with("/**") {
-        let segment = normalized_pattern
-            .trim_start_matches("**/")
-            .trim_end_matches("/**");
-        return path == segment
-            || path.starts_with(&format!("{segment}/"))
-            || path.ends_with(&format!("/{segment}"))
-            || path.contains(&format!("/{segment}/"));
+impl<'a> CompiledIgnorePattern<'a> {
+    fn new(pattern: &'a str) -> Self {
+        let pattern = pattern.trim_matches('/');
+        if pattern.starts_with("**/") && pattern.ends_with("/**") {
+            let segment = pattern.trim_start_matches("**/").trim_end_matches("/**");
+            Self::Segment {
+                exact: segment,
+                prefix: format!("{segment}/"),
+                suffix: format!("/{segment}"),
+                interior: format!("/{segment}/"),
+            }
+        } else {
+            let exact = pattern.strip_suffix("/**").unwrap_or(pattern);
+            Self::Prefix {
+                exact,
+                prefix: format!("{exact}/"),
+            }
+        }
     }
 
-    if let Some(prefix) = normalized_pattern.strip_suffix("/**") {
-        return path == prefix || path.starts_with(&format!("{prefix}/"));
+    fn matches(&self, path: &str) -> bool {
+        match self {
+            Self::Segment {
+                exact,
+                prefix,
+                suffix,
+                interior,
+            } => {
+                path == *exact
+                    || path.starts_with(prefix)
+                    || path.ends_with(suffix)
+                    || path.contains(interior)
+            }
+            Self::Prefix { exact, prefix } => path == *exact || path.starts_with(prefix),
+        }
     }
+}
 
-    path == normalized_pattern || path.starts_with(&format!("{normalized_pattern}/"))
+fn matches_ignored_path(relative_path: &str, patterns: &[CompiledIgnorePattern<'_>]) -> bool {
+    let normalized = relative_path.trim_matches('/');
+    patterns.iter().any(|pattern| pattern.matches(normalized))
 }
 
 fn extract_path_after_keyword(line: &str, needle: &str) -> Option<String> {
@@ -551,7 +629,116 @@ fn extract_quoted_with_delimiter(input: &str) -> Option<(char, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_imports_from_content, should_ignore, source_for_import_scan, ScanOptions};
+    use super::{
+        extract_imports_from_content, matches_ignored_path, source_for_import_scan,
+        CompiledIgnorePattern, ScanOptions,
+    };
+
+    fn legacy_should_ignore(relative_path: &str, patterns: &[String]) -> bool {
+        let normalized = relative_path.trim_matches('/');
+
+        patterns
+            .iter()
+            .any(|pattern| legacy_matches_ignore_pattern(normalized, pattern))
+    }
+
+    fn legacy_matches_ignore_pattern(path: &str, pattern: &str) -> bool {
+        let normalized_pattern = pattern.trim_matches('/');
+
+        if normalized_pattern.starts_with("**/") && normalized_pattern.ends_with("/**") {
+            let segment = normalized_pattern
+                .trim_start_matches("**/")
+                .trim_end_matches("/**");
+            return path == segment
+                || path.starts_with(&format!("{segment}/"))
+                || path.ends_with(&format!("/{segment}"))
+                || path.contains(&format!("/{segment}/"));
+        }
+
+        if let Some(prefix) = normalized_pattern.strip_suffix("/**") {
+            return path == prefix || path.starts_with(&format!("{prefix}/"));
+        }
+
+        path == normalized_pattern || path.starts_with(&format!("{normalized_pattern}/"))
+    }
+
+    #[test]
+    fn compiled_ignore_patterns_match_original_semantics() {
+        let patterns = [
+            "**/node_modules/**",
+            "**/.claude/worktrees/**",
+            "dist/**",
+            "foo",
+            "/",
+            "**/**",
+            "**/a/a/**",
+            "/src/generated/",
+        ]
+        .map(str::to_owned);
+        let paths = [
+            "node_modules",
+            "a/node_modules/b.ts",
+            "a/node_modules",
+            "node_modules-extra",
+            "dist/a.ts",
+            "a/dist/a.ts",
+            "foo/bar",
+            "foobar",
+            "src/generated/a.ts",
+            "a/.claude/worktrees/b",
+            "a/a/a",
+            "",
+            "a/**/b",
+            "/foo/",
+        ];
+        for pattern in patterns {
+            let one = [pattern];
+            let compiled = [CompiledIgnorePattern::new(&one[0])];
+            for path in paths {
+                assert_eq!(
+                    matches_ignored_path(path, &compiled),
+                    legacy_should_ignore(path, &one),
+                    "{path} {one:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "run explicitly in release mode to compare matcher CPU cost"]
+    fn compare_ignore_matcher_performance() {
+        use std::{hint::black_box, time::Instant};
+        let patterns = ScanOptions::default().ignore;
+        let compiled = patterns
+            .iter()
+            .map(|p| CompiledIgnorePattern::new(p))
+            .collect::<Vec<_>>();
+        let paths = (0..100_000)
+            .map(|i| {
+                if i % 17 == 0 {
+                    format!("apps/web/node_modules/lib-{i}/index.ts")
+                } else {
+                    format!("domains/catalog-{}/shared/module-{i}.ts", i % 100)
+                }
+            })
+            .collect::<Vec<_>>();
+        for _ in 0..5 {
+            let start = Instant::now();
+            let legacy = paths
+                .iter()
+                .filter(|p| legacy_should_ignore(black_box(p), &patterns))
+                .count();
+            let legacy_ms = start.elapsed().as_secs_f64() * 1000.0;
+            let start = Instant::now();
+            let candidate = paths
+                .iter()
+                .filter(|p| matches_ignored_path(black_box(p), &compiled))
+                .count();
+            let candidate_ms = start.elapsed().as_secs_f64() * 1000.0;
+            assert_eq!(legacy, candidate);
+            println!("legacy_ms={legacy_ms:.3} compiled_ms={candidate_ms:.3} ignored={candidate}");
+        }
+    }
 
     fn import_paths(content: &str) -> Vec<String> {
         extract_imports_from_content(content)
@@ -587,6 +774,65 @@ mod tests {
 
         let imports = extract_imports_from_content(content);
         assert_eq!(imports, vec![(1, "../server/checkout".to_string())]);
+    }
+
+    #[test]
+    fn preserves_line_numbers_after_local_named_exports() {
+        let content = "export {};
+import './side-effect';
+export { local }
+
+import { other } from './other';
+export type {
+  LocalType,
+};
+const lazy = import('./lazy');
+";
+        assert_eq!(
+            extract_imports_from_content(content),
+            [
+                (2, "./side-effect".into()),
+                (5, "./other".into()),
+                (9, "./lazy".into())
+            ],
+        );
+    }
+
+    #[test]
+    fn treats_from_identifier_as_a_separate_statement() {
+        let content = concat!(
+            "let from = 0;\n",
+            "export {}\n",
+            "from = 1\n",
+            "import './side-effect'\n",
+            "export {}\n",
+            "from\n",
+            "import './another-side-effect'\n",
+        );
+        assert_eq!(
+            extract_imports_from_content(content),
+            [
+                (4, "./side-effect".into()),
+                (7, "./another-side-effect".into())
+            ],
+        );
+    }
+
+    #[test]
+    fn accepts_from_after_a_closed_named_export_list() {
+        let content = "export {
+  shared,
+}
+
+from
+  './remote';
+export type { Shape }
+from './shape';
+";
+        assert_eq!(
+            extract_imports_from_content(content),
+            [(1, "./remote".into()), (7, "./shape".into())],
+        );
     }
 
     #[test]
@@ -729,13 +975,20 @@ import { visible } from '../shared/visible';
     #[test]
     fn default_scan_ignores_generated_and_agent_worktree_directories() {
         let ignore = ScanOptions::default().ignore;
+        let compiled = ignore
+            .iter()
+            .map(|pattern| CompiledIgnorePattern::new(pattern))
+            .collect::<Vec<_>>();
 
         for path in [
             "apps/web/.next",
             "apps/web/.turbo",
             ".claude/worktrees/task",
         ] {
-            assert!(should_ignore(path, &ignore), "should ignore {path}");
+            assert!(
+                matches_ignored_path(path, &compiled),
+                "should ignore {path}"
+            );
         }
     }
 }

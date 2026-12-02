@@ -349,3 +349,11 @@ Invalid commands, snapshots, configuration or domain names exit 2, and failures
 to scan live sources exit 3. Paths and counts reflect audit coverage and lexical
 resolution. Use `check-boundaries` for enforcement and `impact` for its existing
 declared-graph contract.
+
+### GitHub Actions template
+
+Run `boundra ci-template` to print a GitHub Actions workflow for a pnpm project.
+The repository must declare pnpm in `packageManager`, commit its lockfile, and
+install Boundra as a project dependency. The workflow checks the project on
+pull requests and requires at least one scanned domain. Save the output under
+`.github/workflows/` after reviewing it. The command writes only to stdout.
