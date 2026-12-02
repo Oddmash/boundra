@@ -72,7 +72,7 @@ pub(super) fn apply(
                 format!("dependency manifest is read-only: {}", path.display()),
             ));
         }
-        let mut source = open_manifest(&path)?;
+        let mut source = open_manifest(&path, true)?;
         let controls = AccessControls::capture(&source)?;
         let mut original = Vec::new();
         source.read_to_end(&mut original)?;
@@ -142,7 +142,7 @@ impl Edit {
     }
 
     fn verify(&self, expected: &[u8]) -> io::Result<()> {
-        let mut file = open_manifest(&self.path)?;
+        let mut file = open_manifest(&self.path, false)?;
         self.controls.require_match(&file)?;
         let mut contents = Vec::new();
         file.read_to_end(&mut contents)?;
@@ -192,12 +192,12 @@ fn changed(path: &Path) -> io::Error {
     ))
 }
 
-fn open_manifest(path: &Path) -> io::Result<File> {
+fn open_manifest(path: &Path, writable: bool) -> io::Result<File> {
     if !path.symlink_metadata()?.file_type().is_file() {
         return Err(changed(path));
     }
     let mut options = OpenOptions::new();
-    options.read(true);
+    options.read(true).write(writable);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -614,6 +614,6 @@ mod tests {
         .unwrap_err();
         assert!(error.to_string().contains("dependency graph changed"));
         assert_eq!(fs::read(target).unwrap(), original);
-        assert!(!workspace.0.join(".boundra-dependency.lock").exists());
+        ManifestWriteLock::acquire(&workspace.0).unwrap();
     }
 }

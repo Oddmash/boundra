@@ -399,12 +399,15 @@ directory itself is already public or the directory lookup is uncertain.
 After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
 the currently proposed declarations as a batch. The command refuses the batch
 when any edge requires manual review or when the manifest graph has changed
-since planning. Boundra manifest writers hold a workspace lock during writes.
-Wait for other writers to finish before retrying. After an interrupted writer,
-confirm it has exited before removing a leftover `.boundra-dependency.lock`.
+since planning. Boundra manifest writers lock the workspace coordination
+file `.boundra-dependency.lock` during writes. The operating system releases
+the lock when the command exits, including after interruption. Keep the
+empty coordination file in place so concurrent commands use the same lock.
+Wait for an active writer to finish before retrying.
 
-The command first verifies that the staged files can retain the originals'
-ownership and access controls. It stops before writing manifest contents when
+The command first checks that the caller can open each original for writing
+and that the staged files can retain the originals' ownership and access
+controls. It stops before writing manifest contents when
 these controls cannot be matched. This can occur with a custom ACL or a
 filesystem that cannot report the necessary access metadata.
 
