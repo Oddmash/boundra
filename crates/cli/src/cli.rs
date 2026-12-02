@@ -79,7 +79,7 @@ fn requests_format(args: &[String], format: &str) -> bool {
 pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
-    "audit [--root <path>] [--format text|json] [--file-cycles]",
+    "audit [--root <path>] [--format text|json|html] [--file-cycles]",
     "stats [--root <path>] [--format text|json]",
     "why <from> <to> [--root <path>] [--format text|json]",
     "diff <before-audit.json> <after-audit.json> [--format text|json]",

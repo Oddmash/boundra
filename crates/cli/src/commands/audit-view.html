@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Boundra dependency audit</title>
+<style>
+body{max-width:64rem;margin:auto;padding:1rem;color:#eee;background:#161616;font:1rem/1.6 system-ui,sans-serif}
+h1,h2{line-height:1.2}
+details{border:1px solid #737373;border-radius:.45rem;padding:.6rem .8rem;margin:.55rem 0;overflow-wrap:anywhere}
+summary{cursor:pointer}summary::marker{color:#ffc083}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+label{display:block}select,input{font:inherit;max-width:100%;box-sizing:border-box}
+:focus-visible{outline:2px solid #ffc083;outline-offset:3px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Boundra dependency audit</h1>
+<!-- report -->
+</main>
+<script>
+const controls = document.querySelector('.filters');
+const search = document.querySelector('#search');
+const kind = document.querySelector('#kind');
+const rows = [...document.querySelectorAll('[data-edge]')];
+const status = document.querySelector('#results');
+function filter() {
+  const query = search.value.trim().toLowerCase();
+  let shown = 0;
+  for (const row of rows) {
+    row.hidden = (query !== '' && !row.dataset.edge.includes(query))
+      || (kind.value !== '' && row.dataset.kind !== kind.value);
+    if (!row.hidden) shown++;
+  }
+  status.textContent = `${shown} of ${rows.length} relationships`;
+}
+search.addEventListener('input', filter);
+kind.addEventListener('change', filter);
+controls.hidden = false;
+filter();
+</script>
+</body>
+</html>

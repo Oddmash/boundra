@@ -1,5 +1,7 @@
 #[path = "file-graph.rs"]
 mod file_graph;
+#[path = "audit-html.rs"]
+mod html;
 #[path = "architecture-query.rs"]
 pub(crate) mod query;
 
@@ -11,13 +13,20 @@ use boundra_parser::{collect_imports_with_report, ImportScanReport, ScanOptions}
 use boundra_rules::{resolve_import_path_with_context, BoundaryContext};
 use serde::{Deserialize, Serialize};
 
-use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
+use crate::output::{print_error, print_error_json, CliDiagnostic};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AuditOptions {
     pub(crate) root: PathBuf,
-    pub(crate) format: OutputFormat,
+    pub(crate) format: AuditFormat,
     pub(crate) file_cycles: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AuditFormat {
+    Text,
+    Json,
+    Html,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -230,11 +239,12 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
         }
     };
     match options.format {
-        OutputFormat::Json => println!(
+        AuditFormat::Html => println!("{}", html::render(&report)),
+        AuditFormat::Json => println!(
             "{}",
             serde_json::to_string_pretty(&report).expect("serialize dependency audit")
         ),
-        OutputFormat::Text => {
+        AuditFormat::Text => {
             println!(
                 "Dependency audit: {} edges, {} files, {}/{} domains analyzed",
                 report.meta.edge_count,
@@ -284,8 +294,8 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
 
 fn report_error(options: &AuditOptions, diagnostic: &CliDiagnostic) {
     match options.format {
-        OutputFormat::Text => print_error(diagnostic),
-        OutputFormat::Json => print_error_json("audit", diagnostic),
+        AuditFormat::Text | AuditFormat::Html => print_error(diagnostic),
+        AuditFormat::Json => print_error_json("audit", diagnostic),
     }
 }
 
