@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use boundra_core::{load_project_model, normalize_workspace_path, DomainRootIndex};
 use boundra_parser::{collect_imports_with_report, ScanOptions};
-use boundra_rules::{check_boundaries_with_config, BoundaryContext};
+use boundra_rules::{check_boundaries_with_config, check_domain_source_layout, BoundaryContext};
 
 use crate::output::{
     print_error, print_error_json, print_github, print_github_error, print_json, print_sarif,
@@ -60,18 +60,21 @@ pub(crate) fn run(options: &CheckBoundariesOptions) -> i32 {
             &project.domain_roots,
         ),
     };
-    let violations = check_boundaries_with_config(
-        &scan_report.imports,
-        &BoundaryContext {
-            apps_path: project.config.paths.apps.clone(),
-            domains_path: project.config.paths.domains.clone(),
-            packages_path: project.config.paths.packages.clone(),
-            domains: project.domains,
-            domain_roots: project.domain_roots,
-            path_aliases: project.path_aliases,
-        },
-        &project.config.check_boundaries,
-    );
+    let context = BoundaryContext {
+        apps_path: project.config.paths.apps,
+        domains_path: project.config.paths.domains,
+        packages_path: project.config.paths.packages,
+        domains: project.domains,
+        domain_roots: project.domain_roots,
+        path_aliases: project.path_aliases,
+    };
+    let config = &project.config.check_boundaries;
+    let mut violations = check_boundaries_with_config(&scan_report.imports, &context, config);
+    violations.extend(check_domain_source_layout(
+        &scan_report.scanned_files,
+        &context,
+        config,
+    ));
 
     let (warnings, violations): (Vec<_>, Vec<_>) = violations.into_iter().partition(|violation| {
         project

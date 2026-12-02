@@ -248,8 +248,10 @@ boundra.config.json
 
 此检查避免公开配置编写 API 声称支持 CLI 尚未实现的内容，同时防止原生 CLI 添加 TypeScript 用户无法通过 `boundra/config` 编写的配置。
 
-`additionalRules` 为可选数组，指定 `BR-008`、`BR-009`、`BR-010`, `BR-011`。默认为空，拒绝未知或重复 ID，不改变现有规则。
+`additionalRules` 为可选数组，指定 `BR-008`、`BR-009`、`BR-010`、`BR-011`、`BR-012`。默认为空，拒绝未知或重复 ID，不改变现有规则。
 
 `additionalRuleExceptions` 指定已启用附加规则的 `rule`、精确的 `sourceFile`、`importPath` 和非空 `reason`。拒绝重复项、无效路径以及对内置规则的例外。
+
+BR-012 例外的 `sourceFile` 使用精确的文件路径，`importPath` 使用字面值 `<file-layout>`。
 
 `additionalRuleSeverity` 将已启用附加规则的严重性设置为 `error` 或 `warning`，默认为 `error`。配置中不能使用内置边界规则的 ID，也不能使用未在 `additionalRules` 中启用的附加规则 ID。

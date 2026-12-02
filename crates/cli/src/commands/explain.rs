@@ -38,6 +38,7 @@ fn explanation(rule: RuleCode) -> Explanation {
         RuleCode::Br008 => ("Domain-to-application isolation", "Opt-in: discovered domains cannot import the application composition layer.", "Domains remain reusable across applications.", "domains/order/server/checkout.ts imports apps/web/main", "domains/order/server/checkout.ts imports its shared contracts", "Move reusable logic into a domain or workspace package."),
         RuleCode::Br009 => ("Domain implementation-to-test isolation", "Opt-in: domain implementation layers cannot import a domain tests layer.", "Production implementation should not depend on test fixtures.", "domains/order/server/checkout.ts imports ../tests/fixture", "domains/order/tests/fixture.ts imports ../server/checkout", "Move reusable implementation into its owning layer."),
         RuleCode::Br011 => ("Transitive domain denials", "Opt-in: report observed domain paths with at least two hops to a denied target.", "An intermediate domain can carry a dependency prohibited by policy.", "billing imports order, and order imports settlement, which billing denies", "billing imports order, which does not reach settlement", "Review the reported path and remove a prohibited dependency."),
+        RuleCode::Br012 => ("Domain source layout", "Opt-in: scanned domain sources must belong to a supported layer.", "An unknown layer leaves import boundaries ambiguous.", "domains/billing/tools/normalize.ts", "domains/billing/shared/normalize.ts", "Move the source to its owning domain layer."),
         RuleCode::Br010 => ("Package-to-domain public API policy", "Opt-in: workspace packages must use declared domain public APIs.", "Shared packages should not couple to private implementations.", "packages/util/index.ts imports domains/order/server/private", "packages/util/index.ts imports domains/order/shared/public when exposed", "Use the target domain's declared public API."),
     };
     Explanation {
@@ -65,11 +66,12 @@ pub(crate) fn run(options: &ExplainOptions) -> i32 {
         "BR-009" => RuleCode::Br009,
         "BR-010" => RuleCode::Br010,
         "BR-011" => RuleCode::Br011,
+        "BR-012" => RuleCode::Br012,
         _ => {
             let diagnostic = CliDiagnostic::new(
                 "RULE-001",
                 format!("unknown boundary rule '{}'", options.rule),
-                "choose a boundary rule from BR-001 through BR-011",
+                "choose a boundary rule from BR-001 through BR-012",
             )
             .with_context("rule", &options.rule);
             match options.format {
