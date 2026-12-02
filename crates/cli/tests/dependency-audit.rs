@@ -517,7 +517,7 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
     let text = run_plan(&["audit", "--dependency-plan"]);
     assert!(text.status.success());
     assert!(String::from_utf8_lossy(&text.stdout).contains("boundra add-dependency billing/order"));
-    for option in ["--format=html", "--file-cycles", "--apply"] {
+    for option in ["--format=html", "--file-cycles"] {
         assert_eq!(
             run_plan(&["audit", "--dependency-plan", option])
                 .status
@@ -553,6 +553,19 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
     for (path, bytes) in &manifests {
         assert_eq!(fs::read(path).unwrap(), *bytes);
     }
+
+    let rejected = run_plan(&["audit", "--dependency-plan", "--apply", "--format=json"]);
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&rejected.stdout).contains("require manual review"));
+    for (path, bytes) in &manifests {
+        assert_eq!(fs::read(path).unwrap(), *bytes);
+    }
+    let help = run_plan(&["audit", "--help"]);
+    assert!(help.status.success());
+    let help = String::from_utf8_lossy(&help.stdout);
+    assert!(help.contains("[--file-cycles | --dependency-plan [--apply]]"));
+    assert!(help.contains("updates domain manifests under an exclusive workspace lock"));
+    assert!(help.contains("needs manual review"));
 
     let caller = root.join("other workspace");
     let mut caller_manifests = Vec::new();
@@ -883,4 +896,80 @@ fn directory_aliases_can_resolve_workspace_root_indexes() {
         assert_eq!(plan["candidates"][0]["status"], status);
         fs::write(root.join("index.js"), "export {};\n").unwrap();
     }
+}
+
+#[test]
+fn dependency_plan_batch_apply_requires_explicit_intent_and_is_idempotent() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-batch-plan-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    for (name, imports) in [
+        ("billing", "import '../../order/shared/public';\n"),
+        ("order", "import '../../shipping/shared/public';\n"),
+        ("shipping", "export {};\n"),
+    ] {
+        let domain = root.join("domains").join(name);
+        fs::create_dir_all(domain.join("shared")).unwrap();
+        fs::write(domain.join("shared/public.ts"), imports).unwrap();
+        fs::write(
+            domain.join("domain.json"),
+            serde_json::json!({
+                "name": name,
+                "publicApi": {"client":[],"server":[],"shared":["./shared/public.ts"]},
+                "dependsOn":[],
+                "custom": {"preserve":true},
+            })
+            .to_string(),
+        )
+        .unwrap();
+    }
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(run(&["audit", "--apply"]).status.code(), Some(2));
+    let args = ["audit", "--dependency-plan", "--apply", "--format=json"];
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = root.join("domains/billing/domain.json");
+        let before = fs::read(&path).unwrap();
+        let permissions = path.metadata().unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o460)).unwrap();
+        // A privileged test process can write regardless of the owner mode.
+        if fs::OpenOptions::new().write(true).open(&path).is_err() {
+            assert_eq!(run(&args).status.code(), Some(3));
+            assert_eq!(fs::read(&path).unwrap(), before);
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o460);
+        }
+        fs::set_permissions(path, permissions).unwrap();
+    }
+    let applied = run(&args);
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stdout)
+    );
+    let result: Value = serde_json::from_slice(&applied.stdout).unwrap();
+    assert_eq!(result["applied_count"], 2);
+    for (name, target) in [("billing", "order"), ("order", "shipping")] {
+        let manifest = root.join("domains").join(name).join("domain.json");
+        let contents: Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+        assert_eq!(contents["dependsOn"], serde_json::json!([target]));
+        assert_eq!(contents["custom"]["preserve"], true);
+    }
+    let repeated = run(&args);
+    assert!(repeated.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&repeated.stdout).unwrap()["applied_count"],
+        0
+    );
 }

@@ -15,6 +15,8 @@ pub mod generate;
 pub mod graph_domains;
 pub mod impact;
 pub mod init;
+#[path = "manifest-lock.rs"]
+mod manifest_lock;
 pub mod mcp;
 pub mod migrate;
 pub mod watch;

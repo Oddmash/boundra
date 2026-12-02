@@ -13,7 +13,8 @@ pub fn run(args: &[String]) -> i32 {
             {
                 println!("Usage: boundra {usage}");
                 if command == "audit" {
-                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles.");
+                    println!("\n--dependency-plan previews declarations in text or JSON. Use it separately from --file-cycles. Review the plan before applying it.");
+                    println!("--apply updates domain manifests under an exclusive workspace lock. It stops if any edge needs manual review or the original access controls cannot be preserved.");
                 }
                 return 0;
             }
@@ -87,7 +88,7 @@ pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
     "ci-template",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
-    "audit [--root <path>] [--format text|json|html] [--file-cycles] [--dependency-plan]",
+    "audit [--root <path>] [--format text|json|html] [--file-cycles | --dependency-plan [--apply]]",
     "stats [--root <path>] [--format text|json]",
     "why <from> <to> [--root <path>] [--format text|json]",
     "diff <before-audit.json> <after-audit.json> [--format text|json]",

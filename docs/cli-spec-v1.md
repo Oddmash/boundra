@@ -395,3 +395,27 @@ dependency queries can use a single scanned `index.ts`, `index.tsx`,
 competing file, directory package metadata, or symlink. A query shows the
 resolved index path in its evidence. The commands keep the lexical path when the
 directory itself is already public or the directory lookup is uncertain.
+
+After reviewing a plan, run `boundra audit --dependency-plan --apply` to apply
+the currently proposed declarations as a batch. The command refuses the batch
+when any edge requires manual review or when the manifest graph has changed
+since planning. Boundra manifest writers lock the workspace coordination
+file `.boundra-dependency.lock` during writes. The operating system releases
+the lock when the command exits, including after interruption. Keep the
+empty coordination file in place so concurrent commands use the same lock.
+A writer with read access to an existing coordination file can lock it on
+supported filesystems without modifying its permissions. Wait for an active
+writer to finish before retrying.
+
+The command first checks that the caller can open each original for writing
+and that the staged files can retain the originals' ownership and access
+controls. It stops before writing manifest contents when
+these controls cannot be matched. This can occur with a custom ACL or a
+filesystem that cannot report the necessary access metadata.
+
+After that preflight, the command stages the original and replacement bytes.
+If a replacement fails, it restores earlier changes when both their contents
+and access controls still match. When a restore fails, the diagnostic gives
+the retained original file path for manual recovery. Avoid editing manifests
+with external tools during a batch. A successful repeat has zero pending
+declarations.
