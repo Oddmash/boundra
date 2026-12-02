@@ -532,10 +532,16 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .as_str()
         .unwrap()
         .contains("internal import"));
+    let workspace_root = plan["workspace_root"].as_str().unwrap();
     assert_eq!(
-        candidates[1]["apply_command"],
-        "boundra add-dependency billing/order"
+        fs::canonicalize(workspace_root).unwrap(),
+        fs::canonicalize(root).unwrap()
     );
+    assert_eq!(
+        candidates[1]["apply_args"],
+        serde_json::json!(["add-dependency", "billing/order", "--root", workspace_root])
+    );
+    assert!(candidates[0]["apply_args"].is_null());
     assert!(candidates[2]["reason"]
         .as_str()
         .unwrap()
@@ -544,7 +550,64 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .as_str()
         .unwrap()
         .contains("manifest cycle"));
-    for (path, bytes) in manifests {
+    for (path, bytes) in &manifests {
+        assert_eq!(fs::read(path).unwrap(), *bytes);
+    }
+
+    let caller = root.join("other workspace");
+    let mut caller_manifests = Vec::new();
+    for name in ["billing", "order"] {
+        let relative = PathBuf::from("domains").join(name).join("domain.json");
+        let path = caller.join(&relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = fs::read(root.join(relative)).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        caller_manifests.push((path, bytes));
+    }
+    let audit_from_caller = |format: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args([
+                "audit",
+                "--dependency-plan",
+                "--root",
+                "..",
+                "--format",
+                format,
+            ])
+            .current_dir(&caller)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let external_plan: Value = serde_json::from_str(&audit_from_caller("json")).unwrap();
+    let external_root = external_plan["workspace_root"].as_str().unwrap();
+    assert_eq!(
+        fs::canonicalize(external_root).unwrap(),
+        fs::canonicalize(root).unwrap()
+    );
+    let text = audit_from_caller("text");
+    assert!(text.contains(&format!(
+        "Audited workspace: {:?}",
+        PathBuf::from(external_root)
+    )));
+    assert!(text.contains("From the audited workspace, run: boundra add-dependency billing/order"));
+
+    let args = external_plan["candidates"][1]["apply_args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|argument| argument.as_str().unwrap());
+    let applied = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(args)
+        .current_dir(caller)
+        .output()
+        .unwrap();
+    assert!(applied.status.success(), "{:?}", applied);
+    let audited_manifest = fs::read(root.join("domains/billing/domain.json")).unwrap();
+    let audited_manifest: Value = serde_json::from_slice(&audited_manifest).unwrap();
+    assert_eq!(audited_manifest["dependsOn"], serde_json::json!(["order"]));
+    for (path, bytes) in caller_manifests {
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }
