@@ -222,7 +222,22 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
         } else {
             OutputFormat::Text
         };
-        dependency_plan::render(&audit.report, &audit.context, &audit.denied, format);
+        let root = match std::path::absolute(&options.root) {
+            Ok(root) => root,
+            Err(error) => {
+                report_error(
+                    options,
+                    &CliDiagnostic::new(
+                        "PROJECT-001",
+                        format!("failed to identify audited workspace: {error}"),
+                        "run again from an accessible directory or pass an absolute --root",
+                    )
+                    .with_context("root", options.root.display().to_string()),
+                );
+                return 2;
+            }
+        };
+        dependency_plan::render(&audit.report, &audit.context, &audit.denied, &root, format);
         return 0;
     }
     let report = audit.report;

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use boundra_core::find_domain_dependency_cycle;
 use boundra_rules::{is_public_api_path, BoundaryContext};
@@ -14,15 +15,17 @@ struct Candidate<'a> {
     evidence: &'a [ImportEvidence],
     status: &'static str,
     reason: Option<String>,
-    apply_command: Option<String>,
+    apply_args: Option<(&'static str, String, &'static str, &'a str)>,
 }
 
 pub(super) fn render(
     audit: &AuditReport,
     context: &BoundaryContext,
     denied: &BTreeMap<String, Vec<String>>,
+    root: &Path,
     format: OutputFormat,
 ) {
+    let workspace_root = root.to_str();
     let mut planned_domains = context.domains.clone();
     let mut candidates = Vec::new();
     for edge in &audit.edges {
@@ -72,9 +75,14 @@ pub(super) fn render(
             } else {
                 "proposed"
             },
-            apply_command: reason
-                .is_none()
-                .then(|| format!("boundra add-dependency {}/{}", edge.from, edge.to)),
+            apply_args: workspace_root.filter(|_| reason.is_none()).map(|root| {
+                (
+                    "add-dependency",
+                    format!("{}/{}", edge.from, edge.to),
+                    "--root",
+                    root,
+                )
+            }),
             reason,
         });
     }
@@ -86,6 +94,7 @@ pub(super) fn render(
                 "command": "audit",
                 "report": "dependency_plan",
                 "scanned_file_count": audit.meta.scanned_file_count,
+                "workspace_root": workspace_root,
                 "candidates": candidates,
             }))
             .expect("serialize dependency plan")
@@ -95,13 +104,17 @@ pub(super) fn render(
                 "Dependency declaration plan: {} candidates",
                 candidates.len()
             );
+            println!("Audited workspace: {root:?}");
             for entry in candidates {
                 println!("{} -> {} [{}]", entry.from, entry.to, entry.status);
                 if let Some(reason) = entry.reason {
                     println!("  {reason}");
                 }
-                if let Some(command) = entry.apply_command {
-                    println!("  {command}");
+                if entry.status == "proposed" {
+                    println!(
+                        "  From the audited workspace, run: boundra add-dependency {}/{}",
+                        entry.from, entry.to
+                    );
                 }
             }
         }
