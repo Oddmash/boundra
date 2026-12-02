@@ -42,6 +42,7 @@ pub fn run(args: &[String]) -> i32 {
     match command {
         Command::AddDependency(options) => commands::add_dependency::run(&options),
         Command::Audit(options) => commands::audit::run(&options),
+        Command::Query(options) => commands::audit::query::run(&options),
         Command::Baseline(options) => commands::baseline::run(&options),
         Command::Changed(options) => commands::changed::run(&options),
         Command::CiTemplate => {
@@ -84,6 +85,9 @@ pub(crate) const HELP_COMMANDS: &[&str] = &[
     "ci-template",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
     "audit [--root <path>] [--format text|json] [--file-cycles]",
+    "stats [--root <path>] [--format text|json]",
+    "why <from> <to> [--root <path>] [--format text|json]",
+    "diff <before-audit.json> <after-audit.json> [--format text|json]",
     "baseline create|check [--root <path>] [--baseline <path>] [--format text|json]",
     "check-boundaries [--root <path>] [--format text|json|github|sarif] [--min-domains <n>]",
     "doctor [--root <path>] [--format text|json]",

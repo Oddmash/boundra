@@ -4,7 +4,7 @@
 
 [English](user-guide.md) · [한국어](user-guide.ko.md) · [日本語](user-guide.ja.md)
 
-Boundra 将 Rust 源代码架构检查器与不依赖特定框架的 TypeScript 契约运行时结合起来。本指南基于公开版本 v0.7.0 的行为，不要求使用新的框架、托管服务或自动生成的 API 服务器。
+Boundra 将 Rust 源代码架构检查器与不依赖特定框架的 TypeScript 契约运行时结合起来。本指南基于公开版本 v0.9.0 的行为，不要求使用新的框架、托管服务或自动生成的 API 服务器。
 
 <a id="1-install-and-verify"></a>
 <a id="1-安装"></a>
@@ -51,6 +51,19 @@ pnpm exec boundra graph-domains --format mermaid
 | packages/ | 可复用的工作区包 |
 
 <a id="3-declare-public-interfaces"></a>
+### 检查现有项目结构
+
+修改应用前，先用 `migrate` 检查源码目录。报告会列出候选领域根目录和扫描警告，不会改动文件。将 `src` 替换为项目中的实际目录，例如 `apps` 或 `packages`。选择一个试点领域，将 `paths.apps`、`paths.domains` 和 `paths.packages` 设为实际路径，只声明打算公开的入口。升级时，在单独的分支上保留当前锁文件和 JSON 检查报告。固定目标 `boundra` 版本，阅读发布说明，再用相同的命令比较扫描范围和诊断结果。继续运行原有的类型检查、测试和框架构建。
+
+```sh
+pnpm exec boundra migrate --from src --format json
+pnpm exec boundra check-boundaries --format json --min-domains 1
+```
+
+试点领域的清单准备好后，使用 `--min-domains 1` 确认它已纳入扫描。如果领域或扩展名未被覆盖，或存在无法解析的路径别名，即使没有诊断，检查范围也有限。请使用文档列出的包入口。参阅[配置规范](config-spec.zh-cn.md)、[包和框架 API](framework-surface.zh-cn.md)及[发布说明](https://github.com/Oddmash/boundra/releases)。
+
+为现有布局添加清单时，请明确填写 `publicApi` 的三个列表。未使用的层应设为空列表，以免分析器采用配置中的默认路径。如果应用按工作区包名导入，请验证分析器能够解析这些导入。例如，在根目录的 TypeScript 配置中映射试点领域的现有公开路径，再从清单中临时移除一项，确认分析器给出预期的诊断。
+
 <a id="3-边界规则"></a>
 
 ## 3. 声明公开接口

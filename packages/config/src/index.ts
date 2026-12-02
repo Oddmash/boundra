@@ -49,6 +49,7 @@ export interface BoundraCheckBoundariesConfig {
   capabilities?: BoundraCapabilityConfig;
   policy?: BoundraBoundaryPolicyConfig;
   additionalRules?: readonly string[];
+  additionalRuleSeverity?: Readonly<Record<string, "error" | "warning">>;
   additionalRuleExceptions?: readonly BoundraRuleException[];
   denyDomainDependencies?: Readonly<Record<string, readonly string[]>>;
 }

@@ -1,5 +1,10 @@
 # Boundra VS Code changelog
 
+## 0.1.3 (pre-release)
+
+- Preview a missing BR-006 dependency declaration with a copyable CLI command.
+- Suppress stale previews when their diagnostic no longer belongs to the active Boundra root.
+
 ## 0.1.2 (pre-release)
 
 - Improve Marketplace discovery keywords and link the published documentation and first boundary check.

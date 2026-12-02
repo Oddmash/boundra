@@ -1,0 +1,8 @@
+{
+  "name": "boundra-lsp-vscode-test-tools",
+  "private": true,
+  "devDependencies": {
+    "@vscode/test-electron": "2.5.2",
+    "vscode-languageclient": "9.0.1"
+  }
+}
