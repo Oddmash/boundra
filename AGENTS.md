@@ -20,10 +20,10 @@ Boundra는 도메인 중심 풀스택 개발을 강제하는 TypeScript 프레�
 
 아래 문서가 우선 순위를 가진다.
 1. `docs/project-charter.md`
-2. `docs/architecture.md`
-3. `docs/boundary-rules.md`
-4. `docs/cli-spec-v1.md`
-5. `docs/domain-manifest-spec.md`
+2. `docs/en/architecture.md`
+3. `docs/en/boundary-rules.md`
+4. `docs/en/cli-spec-v1.md`
+5. `docs/en/domain-manifest-spec.md`
 6. `docs/naming-convention.md`
 
 충돌 시 더 상위 문서를 따른다.

@@ -11,8 +11,8 @@ reviews:
     - path: "docs/**"
       instructions: |
         문서는 Boundra의 source-of-truth 순서와 비교해서 리뷰한다:
-        `docs/project-charter.md`, `docs/architecture.md`, `docs/boundary-rules.md`,
-        `docs/cli-spec-v1.md`, `docs/domain-manifest-spec.md`, and
+        `docs/project-charter.md`, `docs/en/architecture.md`, `docs/en/boundary-rules.md`,
+        `docs/en/cli-spec-v1.md`, `docs/en/domain-manifest-spec.md`, and
         `docs/naming-convention.md`.
 
         오래된 설명, 불명확한 MVP 상태, naming convention drift, 현재 CLI/runtime으로
