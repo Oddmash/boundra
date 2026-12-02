@@ -68,3 +68,5 @@ the results were equivalent. Linux CI reports peak RSS through `/usr/bin/time`.
 For environments that cannot read process resource usage, pass `--no-rss` to
 measure wall time without invoking `/usr/bin/time`. RSS is then reported as
 null; do not use this mode for memory regression comparisons.
+
+The compiled ignore matcher precomputes pattern boundary strings once per scan. Run `cargo test --release -p boundra-parser compare_ignore_matcher_performance -- --ignored --nocapture` for isolated CPU comparison, and `BOUNDRA_PROFILE_FILES=10000 cargo test --release -p boundra-cli --test analysis-profile -- --ignored --nocapture` for project-load, scan/extraction and rule-evaluation timings. On a darwin-arm64 local synthetic run (100 domains, 10,000 modules), the warm scan median changed from 416.28 ms to 378.47 ms; isolated 100,000-path matcher samples were 132–153 ms versus 5.6–6.4 ms with identical decisions. These are exploratory samples, not a portable end-to-end speed guarantee or RSS claim.
