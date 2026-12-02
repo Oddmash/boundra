@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::output::{print_error, CliDiagnostic};
 
 pub(super) struct ManifestWriteLock {
-    _file: File,
+    file: File,
 }
 
 impl ManifestWriteLock {
@@ -55,7 +55,7 @@ impl ManifestWriteLock {
             ));
         }
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(TryLockError::WouldBlock) => Err(io::Error::new(
                 io::ErrorKind::WouldBlock,
                 format!("another Boundra manifest write holds {}", path.display()),
@@ -73,6 +73,13 @@ impl ManifestWriteLock {
             ));
             3
         })
+    }
+}
+
+impl Drop for ManifestWriteLock {
+    fn drop(&mut self) {
+        // Release on normal completion even if a concurrent spawn briefly inherited the handle.
+        let _ = self.file.unlock();
     }
 }
 
