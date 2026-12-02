@@ -54,6 +54,7 @@ pub fn check_boundaries_with_config(
     check_analyzed_boundaries(analyze_imports(imports, context), context, config)
 }
 
+#[doc(hidden)]
 pub fn check_analyzed_boundaries<'a>(
     imports: impl IntoIterator<Item = ImportFacts<'a>>,
     context: &BoundaryContext,

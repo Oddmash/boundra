@@ -57,17 +57,17 @@ pub(crate) fn analyze_workspace_imports<'a>(
         .map(String::as_str)
         .chain([
             "ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs", "d.ts", "d.mts", "d.cts", "json",
+            "node",
         ])
         .collect();
     let mut indexes = BTreeMap::new();
     for file in &scan.scanned_files {
-        if let Some((directory, extension)) = file.rsplit_once("/index.") {
-            if extensions.contains(extension) {
-                indexes
-                    .entry(directory)
-                    .and_modify(|index| *index = None)
-                    .or_insert(Some(file.as_str()));
-            }
+        let (directory, name) = file.rsplit_once('/').unwrap_or(("", file));
+        if matches!(name, "index.ts" | "index.tsx" | "index.js" | "index.jsx") {
+            indexes
+                .entry(directory)
+                .and_modify(|index| *index = None)
+                .or_insert(Some(file.as_str()));
         }
     }
     let domains = DomainRootIndex::new(&context.domain_roots);
@@ -84,17 +84,22 @@ pub(crate) fn analyze_workspace_imports<'a>(
                 {
                     return None;
                 }
+                let prefix = if directory.is_empty() {
+                    String::new()
+                } else {
+                    format!("{directory}/")
+                };
                 let shadowed = could_shadow_fallback(root, directory)
                     || !root
                         .join(candidate)
                         .symlink_metadata()
                         .is_ok_and(|metadata| metadata.is_file())
-                    || could_shadow_fallback(root, &format!("{directory}/package.json"))
+                    || could_shadow_fallback(root, &format!("{prefix}package.json"))
                     || extensions.iter().any(|ext| {
-                        let sibling = format!("{directory}.{ext}");
-                        let index = format!("{directory}/index.{ext}");
-                        could_shadow_fallback(root, &sibling)
-                            || (index != candidate && could_shadow_fallback(root, &index))
+                        let index = format!("{prefix}index.{ext}");
+                        (index != candidate && could_shadow_fallback(root, &index))
+                            || (!directory.is_empty()
+                                && could_shadow_fallback(root, &format!("{directory}.{ext}")))
                     });
                 (!shadowed).then_some(candidate)
             })
