@@ -388,3 +388,9 @@ The declaration command revalidates the current project. Re-run the audit after
 changing source or configuration. The plan rejects both HTML output and
 `--file-cycles`. Use ordinary audit mode for those reports. The plan only
 proposes missing declarations supported by scan evidence.
+
+For a workspace alias that lands on a directory, the boundary checker and
+dependency queries use a single scanned `index` file when there is no
+competing file, directory package metadata, or symlink. A query shows the
+resolved index path in its evidence. When the directory lookup is uncertain,
+the commands keep the lexical path for the existing policy checks.

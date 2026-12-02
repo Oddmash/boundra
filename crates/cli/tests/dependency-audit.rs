@@ -688,3 +688,109 @@ fn workspace_root_domains_resolve_aliases_and_relative_imports() {
         }));
     }
 }
+
+#[test]
+fn directory_aliases_use_only_an_unambiguous_scanned_index() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(std::env::temp_dir().join(format!(
+        "boundra-directory-alias-{}-{id}",
+        std::process::id()
+    )));
+    let root = &workspace.0;
+
+    for (domain, path, source) in [
+        ("consumer", "shared/public.ts", "import 'catalog';\n"),
+        ("catalog", "src/index.ts", "export {};\n"),
+    ] {
+        let directory = root.join("domains").join(domain);
+        let source_path = directory.join(path);
+        fs::create_dir_all(source_path.parent().unwrap()).unwrap();
+        fs::write(&source_path, source).unwrap();
+        fs::write(
+            directory.join("domain.json"),
+            serde_json::json!({
+                "name": domain,
+                "dependsOn": [],
+                "publicApi": {"client": [], "server": [], "shared": [format!("./{path}")]}
+            })
+            .to_string(),
+        )
+        .unwrap();
+    }
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"paths":{"catalog":["domains/catalog/src"]}}}"#,
+    )
+    .unwrap();
+
+    let run = |args: &[&str], expected| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .arg("--format=json")
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(expected),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let verify = |rule: &str, target: &str, status: &str| {
+        let check = run(&["check-boundaries"], 1);
+        let violations = check["violations"].as_array().unwrap();
+        assert_eq!(violations.len(), 1, "{check}");
+        assert_eq!(violations[0]["rule"], rule);
+        let why = run(&["why", "consumer", "catalog"], 0);
+        let evidence = &why["path"][0]["evidence"];
+        assert_eq!(evidence[0]["resolved_path"], target);
+        for field in ["file", "line", "import"] {
+            assert_eq!(violations[0][field], evidence[0][field], "{field}");
+        }
+        let plan = run(&["audit", "--dependency-plan"], 0);
+        assert_eq!(plan["candidates"][0]["evidence"], *evidence);
+        assert_eq!(plan["candidates"][0]["status"], status);
+    };
+
+    let directory = "domains/catalog/src";
+    verify("BR-006", "domains/catalog/src/index.ts", "proposed");
+    for shadow in [
+        "domains/catalog/src.ts",
+        "domains/catalog/src/index.js",
+        "domains/catalog/src/package.json",
+    ] {
+        let shadow = root.join(shadow);
+        fs::write(&shadow, "{}\n").unwrap();
+        verify("BR-004", directory, "manual_review");
+        fs::remove_file(shadow).unwrap();
+    }
+    let config = root.join("boundra.config.json");
+    fs::write(
+        &config,
+        r#"{"checkBoundaries":{"ignore":["domains/catalog/src/index.js"]}}"#,
+    )
+    .unwrap();
+    let alternate = root.join("domains/catalog/src/index.js");
+    fs::write(&alternate, "export {};\n").unwrap();
+    verify("BR-004", directory, "manual_review");
+    fs::remove_file(&alternate).unwrap();
+    verify("BR-006", "domains/catalog/src/index.ts", "proposed");
+    fs::write(
+        &config,
+        r#"{"checkBoundaries":{"ignore":["domains/catalog/src/index.ts"]}}"#,
+    )
+    .unwrap();
+    verify("BR-004", directory, "manual_review");
+
+    #[cfg(unix)]
+    {
+        fs::remove_file(config).unwrap();
+        std::os::unix::fs::symlink("index.ts", alternate).unwrap();
+        verify("BR-004", directory, "manual_review");
+    }
+}
