@@ -28,7 +28,14 @@ impl ManifestWriteLock {
             // A live handle must keep this pathname bound to the same file.
             options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
         }
-        let file = options.open(&path)?;
+        let file = match options.open(&path) {
+            Ok(file) => file,
+            // Another writer may have created a read-only coordination file for this caller.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                options.write(false).create(false).open(&path)?
+            }
+            Err(error) => return Err(error),
+        };
         let metadata = file.metadata()?;
         #[cfg(windows)]
         {
@@ -115,6 +122,14 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("boundra-lock-{}-{stamp}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            drop(ManifestWriteLock::acquire(&root).unwrap());
+            let lock = root.join(".boundra-dependency.lock");
+            std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o444)).unwrap();
+        }
         let child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
