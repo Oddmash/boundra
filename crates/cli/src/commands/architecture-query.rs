@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{load_report, AuditReport, Classification, DependencyEdge, DomainCoverage};
+use super::{load_report, AuditMeta, AuditReport, Classification, DependencyEdge, DomainCoverage};
 use crate::output::{print_error, print_error_json, CliDiagnostic, OutputFormat};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,13 +204,7 @@ fn why(
 struct Snapshot {
     domains: Vec<DomainCoverage>,
     edges: Vec<DependencyEdge>,
-    meta: SnapshotMeta,
-}
-
-#[derive(Deserialize)]
-struct SnapshotMeta {
-    command: String,
-    edge_count: usize,
+    meta: AuditMeta,
 }
 
 #[derive(Serialize)]
@@ -240,8 +234,7 @@ fn snapshot(path: &Path) -> Result<Snapshot, CliDiagnostic> {
         .map(|domain| domain.name.as_str())
         .collect();
     let mut edges = BTreeSet::new();
-    if snapshot.meta.command != "audit"
-        || snapshot.meta.edge_count != snapshot.edges.len()
+    if snapshot.meta.edge_count != snapshot.edges.len()
         || snapshot.domains.len() != domains.len()
         || domains.iter().any(|name| !crate::util::is_kebab_case(name))
         || snapshot.edges.iter().any(|edge| {
