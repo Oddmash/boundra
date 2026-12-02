@@ -19,9 +19,9 @@ The server uses one explicitly selected, trusted workspace and one explicitly se
 
 ## Evaluation and migration gates
 
-The protocol test exercises fragmented framing, initialization, changed saved files, close, root rejection and graceful shutdown against the real native CLI. Run it with `BOUNDRA_CLI_PATH=/absolute/path/to/boundra node --test editors/lsp/server-test.cjs` and record the reported initial and refresh latency. The small local native fixture measured approximately 165 ms for initial and save-to-clear diagnostics; this is not a large-project benchmark. The dedicated CI workflow also exercises Neovim's actual built-in LSP client; the local environment does not have Neovim installed.
+The protocol suite exercises framing, initialization and root rejection, saved files, close, and shutdown. Run it with `BOUNDRA_CLI_PATH=/absolute/path/to/boundra node --test editors/lsp/server-test.cjs` to include the real native CLI and log diagnostic latency. A controlled scan test also verifies that a save aborts a superseded scan, shutdown aborts the active scan, and late results cannot clear a current diagnostic or republish one for a closed URI.
 
-The VS Code smoke test starts a separate language client in a development host. It checks that opening a file publishes BR-001, an unsaved edit leaves that diagnostic in place, and saving the correction clears it. Both editor smoke tests run in the preview CI. To run the VS Code test locally, build the CLI and install the same locked dependencies as CI:
+The VS Code smoke test starts a separate language client in a development host. It checks that opening a file publishes BR-001, an unsaved edit leaves that diagnostic in place, and saving the correction clears it. Preview CI runs this check and exercises Neovim's built-in LSP client. On December 2, 2026, the same extension host test passed locally in VS Code 1.146.0 and Cursor 3.31.15. To run the test locally, build the CLI and install the same locked dependencies as CI:
 
 ```sh
 cargo build --locked -p boundra-cli
@@ -29,6 +29,29 @@ npm ci --prefix editors/lsp/vscode-tools --ignore-scripts --no-audit --no-fund
 NODE_PATH="$PWD/editors/lsp/vscode-tools/node_modules" node editors/lsp/run-vscode-test.cjs
 ```
 
-Set `BOUNDRA_VSCODE_PATH` to an existing VS Code executable to test that host in an isolated profile. On Linux, use `xvfb-run -a` if there is no display.
+Set `BOUNDRA_VSCODE_PATH` to an existing VS Code or Cursor executable to test that host in an isolated profile. On Linux, use `xvfb-run -a` if there is no display.
 
-Before offering this as a supported integration, verify cancellation during a large scan on representative clients and validate Cursor independently. Compare p50/p95 save-to-diagnostic latency and native process counts on small and large projects against the current VS Code extension before deciding whether to migrate.
+### Save latency and process count
+
+Measured on macOS arm64 in the VS Code 1.146.0 extension host, with Boundra
+v0.13.0 for both paths. Each run used a fresh editor profile and 16 serial
+saves alternating between a clean file and BR-001. The larger fixture added
+500 TypeScript files under the same domain. Timing started immediately before
+the editor's save and ended when its diagnostics matched. The existing
+extension used the npm launcher. The LSP preview spawned the same binary
+directly. Both used a shell wrapper to count native scan invocations.
+
+| VS Code diagnostics path | Extra TypeScript files | p50 | p95 | Native scans per 16 saves |
+| --- | ---: | ---: | ---: | ---: |
+| Current extension | 0 | 346.0 ms | 555.4 ms | 16 |
+| Current extension | 500 | 355.7 ms | 748.9 ms | 16 |
+| Stdio preview | 0 | 179.8 ms | 270.8 ms | 16 |
+| Stdio preview | 500 | 184.5 ms | 216.4 ms | 16 |
+
+Keep the current Marketplace extension as the supported integration. It handles
+workspace discovery, file watchers and dependency preview actions that the LSP
+preview does not provide. The sample above measures serial saves in one
+workspace and includes the launcher cost. Before switching the default,
+validate real child-process cancellation during overlapping saves on
+representative large projects and establish parity for the existing editor
+workflows.
