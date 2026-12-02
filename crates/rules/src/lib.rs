@@ -1,3 +1,6 @@
+#[path = "transitive-policy.rs"]
+mod transitive_policy;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use boundra_core::{
@@ -60,6 +63,13 @@ pub fn check_boundaries_with_config(
         })
         .collect();
 
+    let mut observed = (config
+        .additional_rules
+        .iter()
+        .any(|id| id == RuleCode::Br011.as_str())
+        && !config.deny_domain_dependencies.is_empty())
+    .then(transitive_policy::ObservedDomains::default);
+
     for record in imports {
         let enabled = |rule: RuleCode| {
             config.additional_rules.iter().any(|id| id == rule.as_str())
@@ -103,6 +113,20 @@ pub fn check_boundaries_with_config(
         let (target_domain, target_layer) =
             parse_domain_path_with_context(&target, context, &domain_index)
                 .unwrap_or((String::new(), Layer::Unknown));
+
+        if let Some(graph) = &mut observed {
+            if !source_domain.is_empty()
+                && !target_domain.is_empty()
+                && source_domain != target_domain
+            {
+                graph.remember(
+                    &source_domain,
+                    &target_domain,
+                    record,
+                    enabled(RuleCode::Br011),
+                );
+            }
+        }
 
         if config
             .deny_domain_dependencies
@@ -237,6 +261,9 @@ pub fn check_boundaries_with_config(
         }
     }
 
+    if let Some(graph) = observed {
+        graph.report(&config.deny_domain_dependencies, &mut violations);
+    }
     violations
 }
 

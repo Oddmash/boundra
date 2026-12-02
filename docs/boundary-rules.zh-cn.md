@@ -108,6 +108,7 @@ suggestion: move contract/type to shared or call via public API.
 - BR-008：禁止域引用应用层，域和包根目录优先。
 - BR-009：禁止域实现层引用域测试层。
 - BR-010：工作区包仅可引用域声明的公开 API。
+- BR-011：报告通往禁止目标域的两跳及以上的已观测导入路径。
 
 通过 `checkBoundaries.additionalRules` 单独启用。默认空数组，保留 BR-001 至 BR-007。
 
