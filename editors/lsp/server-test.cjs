@@ -146,3 +146,73 @@ test("closing a removed symlink preserves diagnostics for the other open URI", {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("superseded and shutdown scans cannot republish diagnostics", {
+  skip: process.platform === "win32",
+  timeout: 5000,
+}, async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "boundra-lsp-supersede-")));
+  const path = join(root, "source.ts");
+  const alias = join(root, "alias.ts");
+  const sourceUri = pathToFileURL(path).href;
+  const aliasUri = pathToFileURL(alias).href;
+  const scans = Array.from({ length: 3 }, () => ({
+    started: Promise.withResolvers(),
+    result: Promise.withResolvers(),
+  }));
+  const published = Promise.withResolvers();
+  const publications = [];
+  let scanIndex = 0;
+  const server = createServer({
+    root,
+    run(signal) {
+      const scan = scans[scanIndex++];
+      scan.started.resolve(signal);
+      return scan.result.promise;
+    },
+    send(message) {
+      if (message.method !== "textDocument/publishDiagnostics") return;
+      publications.push(message.params);
+      if (message.params.uri === sourceUri) published.resolve();
+    },
+    exit() {},
+    debounce: 1,
+  });
+  const receive = (method, params, id) => server.receive({ jsonrpc: "2.0", method, params, id });
+  const diagnostic = { file: path, line: 1, rule: "BR-001", message: "current", suggestion: "fix" };
+
+  try {
+    await writeFile(path, "export {};\n");
+    await symlink(path, alias);
+    receive("initialize", { rootUri: pathToFileURL(root).href }, 1);
+    receive("initialized", {});
+    receive("textDocument/didOpen", { textDocument: { uri: sourceUri } });
+    receive("textDocument/didOpen", { textDocument: { uri: aliasUri } });
+    const superseded = await scans[0].started.promise;
+
+    receive("textDocument/didClose", { textDocument: { uri: aliasUri } });
+    receive("textDocument/didSave", { textDocument: { uri: sourceUri } });
+    assert.equal(superseded.aborted, true);
+    await scans[1].started.promise;
+    scans[1].result.resolve({ diagnostics: [diagnostic], errors: [] });
+    await published.promise;
+
+    scans[0].result.resolve({ diagnostics: [], errors: [] });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(publications.length, 2);
+    assert.deepEqual(publications[0], { uri: aliasUri, diagnostics: [] });
+    assert.equal(publications[1].uri, sourceUri);
+    assert.equal(publications[1].diagnostics[0].message, "current\nfix");
+
+    receive("textDocument/didSave", { textDocument: { uri: sourceUri } });
+    const interrupted = await scans[2].started.promise;
+    receive("shutdown", null, 2);
+    assert.equal(interrupted.aborted, true);
+    scans[2].result.resolve({ diagnostics: [], errors: [] });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(publications.length, 2);
+  } finally {
+    server.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
+});
