@@ -6,6 +6,8 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-02
+
 ### Fixed
 
 - Resolve unambiguous directory aliases to their scanned index files in boundary checks and dependency queries.
