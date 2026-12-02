@@ -548,3 +548,80 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }
+
+#[test]
+fn workspace_root_domains_resolve_aliases_and_relative_imports() {
+    let id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let workspace = Workspace(
+        std::env::temp_dir().join(format!("boundra-root-imports-{}-{id}", std::process::id())),
+    );
+    let root = &workspace.0;
+    for (name, prefix) in [("landing", "apps"), ("docs", "packages")] {
+        let dir = root.join("workspace").join(prefix).join(name);
+        fs::create_dir_all(dir.join("shared")).unwrap();
+        fs::write(
+            dir.join("domain.json"),
+            serde_json::json!({
+                "name": name,
+                "dependsOn": [],
+                "publicApi": {"client": [], "server": [], "shared": ["./shared/index.ts"]}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(dir.join("shared/index.ts"), "export {};\n").unwrap();
+    }
+    fs::write(
+        root.join("boundra.config.json"),
+        r#"{"paths":{"domains":"."}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"paths":{"@docs":["./workspace/packages/docs/shared/index.ts"]}}}"#,
+    )
+    .unwrap();
+    let file = "workspace/apps/landing/shared/index.ts";
+    let imports = [
+        "@docs",
+        "../../../packages/docs/shared/index.ts",
+        "workspace/packages/docs/shared/index.ts",
+    ];
+    fs::write(
+        root.join(file),
+        imports.map(|path| format!("import '{path}';\n")).concat(),
+    )
+    .unwrap();
+
+    let run = |args: &[&str], expected_code| {
+        let output = Command::new(env!("CARGO_BIN_EXE_boundra"))
+            .args(args)
+            .arg("--format=json")
+            .current_dir(root)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected_code));
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let check = run(&["check-boundaries"], 1);
+    let why = run(&["why", "landing", "docs"], 0);
+    let violations = check["violations"].as_array().unwrap();
+    let evidence = why["path"][0]["evidence"].as_array().unwrap();
+    assert_eq!(violations.len(), imports.len());
+    assert_eq!(evidence.len(), imports.len());
+    for (index, import) in imports.iter().enumerate() {
+        let line = index + 1;
+        assert!(violations.iter().any(|item| {
+            item["rule"] == "BR-006"
+                && item["file"] == file
+                && item["line"] == line
+                && item["import"] == *import
+        }));
+        assert!(evidence.iter().any(|item| {
+            item["file"] == file && item["line"] == line && item["import"] == *import
+        }));
+    }
+}
