@@ -789,8 +789,15 @@ fn directory_aliases_use_only_an_unambiguous_scanned_index() {
 
     #[cfg(unix)]
     {
-        fs::remove_file(config).unwrap();
-        std::os::unix::fs::symlink("index.ts", alternate).unwrap();
+        fs::remove_file(&config).unwrap();
+        std::os::unix::fs::symlink("index.ts", &alternate).unwrap();
         verify("BR-004", directory, "manual_review");
+        fs::remove_file(alternate).unwrap();
     }
+    fs::write(config, "{}").unwrap();
+    let manifest = root.join("domains/catalog/domain.json");
+    let mut declaration: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    declaration["publicApi"]["shared"] = serde_json::json!(["./src"]);
+    fs::write(manifest, declaration.to_string()).unwrap();
+    verify("BR-006", directory, "proposed");
 }

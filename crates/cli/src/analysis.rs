@@ -6,7 +6,9 @@ use boundra_core::{
     load_project_model, normalize_workspace_path, CheckBoundariesConfig, DomainRootIndex,
 };
 use boundra_parser::{collect_imports_with_report, ImportScanReport, ScanOptions};
-use boundra_rules::{analyze_imports_with_alias_fallback, BoundaryContext, ImportFacts};
+use boundra_rules::{
+    analyze_imports_with_alias_fallback, is_public_api_path, BoundaryContext, ImportFacts,
+};
 
 use crate::output::CliDiagnostic;
 
@@ -68,6 +70,7 @@ pub(crate) fn analyze_workspace_imports<'a>(
             }
         }
     }
+    let domains = DomainRootIndex::new(&context.domain_roots);
     let mut resolved = BTreeMap::new();
     analyze_imports_with_alias_fallback(&scan.imports, context, move |path| {
         let (&directory, &candidate) = indexes.get_key_value(path)?;
@@ -75,6 +78,12 @@ pub(crate) fn analyze_workspace_imports<'a>(
         resolved
             .entry(directory)
             .or_insert_with(|| {
+                if domains
+                    .find(directory)
+                    .is_some_and(|(domain, _)| is_public_api_path(domain, directory, context))
+                {
+                    return None;
+                }
                 let shadowed = could_shadow_fallback(root, directory)
                     || !root
                         .join(candidate)
