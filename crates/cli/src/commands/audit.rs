@@ -23,6 +23,7 @@ pub(crate) struct AuditOptions {
     pub(crate) format: AuditFormat,
     pub(crate) file_cycles: bool,
     pub(crate) dependency_plan: bool,
+    pub(crate) apply_dependency_plan: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +183,7 @@ struct LoadedAudit {
     report: AuditReport,
     context: BoundaryContext,
     denied: BTreeMap<String, Vec<String>>,
+    manifest_file: String,
 }
 
 fn load_report(root: &Path, file_cycles: bool) -> Result<AuditReport, (i32, CliDiagnostic)> {
@@ -215,6 +217,7 @@ fn load_audit(root: &Path, file_cycles: bool) -> Result<LoadedAudit, (i32, CliDi
         report,
         context: analysis.context,
         denied: analysis.config.deny_domain_dependencies,
+        manifest_file: analysis.manifest_file,
     })
 }
 
@@ -247,7 +250,26 @@ pub(crate) fn run(options: &AuditOptions) -> i32 {
                 return 2;
             }
         };
-        dependency_plan::render(&audit.report, &audit.context, &audit.denied, &root, format);
+        if let Err((code, message)) = dependency_plan::run(
+            &audit.report,
+            &audit.context,
+            &audit.denied,
+            &root,
+            format,
+            options
+                .apply_dependency_plan
+                .then_some(audit.manifest_file.as_str()),
+        ) {
+            report_error(
+                options,
+                &CliDiagnostic::new(
+                    "DEPENDENCY-005",
+                    message,
+                    "review the plan and retry from the audited workspace",
+                ),
+            );
+            return code;
+        }
         return 0;
     }
     let report = audit.report;

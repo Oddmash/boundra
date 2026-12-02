@@ -16,6 +16,7 @@ pub(crate) struct WorkspaceAnalysis {
     pub(crate) scan: ImportScanReport,
     pub(crate) context: BoundaryContext,
     pub(crate) config: CheckBoundariesConfig,
+    pub(crate) manifest_file: String,
 }
 
 impl WorkspaceAnalysis {
@@ -41,6 +42,7 @@ impl WorkspaceAnalysis {
                 path_aliases: project.path_aliases,
             },
             config,
+            manifest_file: project.config.domain.manifest_file,
         })
     }
 }

@@ -50,7 +50,9 @@ fn option_value(usage: &str, flag: &str) -> Option<String> {
             }
             return words
                 .next()
-                .filter(|value| !value.starts_with("[--") && !value.starts_with("--"))
+                .filter(|value| {
+                    *value != "|" && !value.starts_with("[--") && !value.starts_with("--")
+                })
                 .map(|value| value.trim_matches(['[', ']']).to_string());
         }
     }

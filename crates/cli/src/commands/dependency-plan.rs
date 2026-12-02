@@ -1,3 +1,6 @@
+#[path = "manifest-transaction.rs"]
+mod transaction;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -18,13 +21,14 @@ struct Candidate<'a> {
     apply_args: Option<(&'static str, String, &'static str, &'a str)>,
 }
 
-pub(super) fn render(
+pub(super) fn run(
     audit: &AuditReport,
     context: &BoundaryContext,
     denied: &BTreeMap<String, Vec<String>>,
     root: &Path,
     format: OutputFormat,
-) {
+    manifest_file: Option<&str>,
+) -> Result<(), (i32, String)> {
     let workspace_root = root.to_str();
     let mut planned_domains = context.domains.clone();
     let mut candidates = Vec::new();
@@ -87,27 +91,65 @@ pub(super) fn render(
         });
     }
 
+    let applied = if let Some(manifest_file) = manifest_file {
+        if candidates
+            .iter()
+            .any(|candidate| candidate.reason.is_some())
+        {
+            return Err((
+                2,
+                "dependency plan includes edges that require manual review".into(),
+            ));
+        }
+        transaction::apply(root, manifest_file, context, denied, &planned_domains)
+            .map_err(|err| (3, err.to_string()))?;
+        Some(candidates.len())
+    } else {
+        None
+    };
+    render(
+        audit.meta.scanned_file_count,
+        &candidates,
+        root,
+        format,
+        applied,
+    );
+    Ok(())
+}
+
+fn render(
+    scanned_files: usize,
+    candidates: &[Candidate<'_>],
+    root: &Path,
+    format: OutputFormat,
+    applied: Option<usize>,
+) {
     match format {
-        OutputFormat::Json => println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
+        OutputFormat::Json => println!("{}", {
+            let mut report = serde_json::json!({
                 "command": "audit",
                 "report": "dependency_plan",
-                "scanned_file_count": audit.meta.scanned_file_count,
-                "workspace_root": workspace_root,
+                "scanned_file_count": scanned_files,
+                "workspace_root": root.to_str(),
                 "candidates": candidates,
-            }))
-            .expect("serialize dependency plan")
-        ),
+            });
+            if let Some(count) = applied {
+                report["applied_count"] = count.into();
+            }
+            serde_json::to_string_pretty(&report).expect("serialize dependency plan")
+        }),
         OutputFormat::Text => {
             println!(
                 "Dependency declaration plan: {} candidates",
                 candidates.len()
             );
             println!("Audited workspace: {root:?}");
+            if let Some(count) = applied {
+                println!("Applied {count} dependency declarations.");
+            }
             for entry in candidates {
                 println!("{} -> {} [{}]", entry.from, entry.to, entry.status);
-                if let Some(reason) = entry.reason {
+                if let Some(reason) = &entry.reason {
                     println!("  {reason}");
                 }
                 if entry.status == "proposed" {

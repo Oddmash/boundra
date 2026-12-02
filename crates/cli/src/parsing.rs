@@ -143,12 +143,18 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     let mut options = AuditOptions {
         file_cycles: false,
         dependency_plan: false,
+        apply_dependency_plan: false,
         root: PathBuf::from("."),
         format: AuditFormat::Text,
     };
     let mut index = 0;
     while index < args.len() {
         let argument = &args[index];
+        if argument == "--apply" {
+            options.apply_dependency_plan = true;
+            index += 1;
+            continue;
+        }
         if argument == "--dependency-plan" {
             options.dependency_plan = true;
             index += 1;
@@ -197,6 +203,9 @@ fn parse_audit_options(args: &[String]) -> Result<AuditOptions, String> {
     }
     if options.dependency_plan && options.format == AuditFormat::Html {
         return Err("--dependency-plan supports text and JSON formats".into());
+    }
+    if options.apply_dependency_plan && !options.dependency_plan {
+        return Err("--apply requires --dependency-plan".into());
     }
     Ok(options)
 }
