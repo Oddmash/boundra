@@ -315,13 +315,20 @@ pub fn resolve_import_path_with_context(
     import_path: &str,
     context: &BoundaryContext,
 ) -> Option<String> {
-    // 이미 workspace 기준 경로면 그대로 정규화한다.
-    if is_within_path(import_path, &context.domains_path) {
-        return Some(normalize_path(import_path));
+    let domains_root = normalize_path(&context.domains_path);
+    let normalized_import = normalize_path(import_path);
+    if !domains_root.is_empty()
+        && (normalized_import == domains_root
+            || normalized_import
+                .strip_prefix(&domains_root)
+                .is_some_and(|suffix| suffix.starts_with('/')))
+    {
+        return Some(normalized_import);
     }
-    // 외부 패키지는 None으로 두지만, tsconfig alias는 내부 경로일 수 있으므로 먼저 풀어본다.
     if !import_path.starts_with('.') {
-        return resolve_aliased_import_path(import_path, &context.path_aliases);
+        // A workspace-wide domains root has no prefix to distinguish aliases from direct paths.
+        return resolve_aliased_import_path(import_path, &context.path_aliases)
+            .or_else(|| domains_root.is_empty().then_some(normalized_import));
     }
 
     // 상대 import는 현재 파일의 디렉터리를 기준으로 workspace 상대 경로로 바꾼다.
