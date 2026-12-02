@@ -6,6 +6,12 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-02
+
+### Fixed
+
+- Preserve dependency evidence and source line numbers after local named exports.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added
