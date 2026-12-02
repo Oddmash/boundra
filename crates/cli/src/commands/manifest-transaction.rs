@@ -234,12 +234,16 @@ mod tests {
 
     impl TestWorkspace {
         fn new() -> Self {
+            static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
+            let ordinal = SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let root = std::env::temp_dir()
-                .join(format!("boundra-manifest-{}-{nonce}", std::process::id()));
+            let root = std::env::temp_dir().join(format!(
+                "boundra-manifest-{}-{nonce}-{ordinal}",
+                std::process::id()
+            ));
             fs::create_dir(&root).unwrap();
             Self(root)
         }
