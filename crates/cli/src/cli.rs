@@ -12,6 +12,9 @@ pub fn run(args: &[String]) -> i32 {
                 .find(|usage| usage.split_whitespace().next() == Some(command.as_str()))
             {
                 println!("Usage: boundra {usage}");
+                if command == "audit" {
+                    println!("\nReview the read-only dependency plan before applying it. --apply updates manifests only when every candidate can be applied safely.");
+                }
                 return 0;
             }
         }
@@ -78,7 +81,7 @@ fn requests_format(args: &[String], format: &str) -> bool {
 pub(crate) const HELP_COMMANDS: &[&str] = &[
     "add-dependency <domain>/<dependency> [--root <path>] [--dry-run]",
     "check-changed --base <ref> [--root <path>] [--format text|json]",
-    "audit [--root <path>] [--format text|json] [--file-cycles] [--dependency-plan] [--apply]",
+    "audit [--root <path>] [--format text|json] [--file-cycles | --dependency-plan [--apply]]",
     "baseline create|check [--root <path>] [--baseline <path>] [--format text|json]",
     "check-boundaries [--root <path>] [--format text|json|github|sarif] [--min-domains <n>]",
     "doctor [--root <path>] [--format text|json]",

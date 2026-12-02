@@ -278,6 +278,13 @@ fn dependency_plan_rejects_internal_denied_and_cyclic_candidates_without_writes(
         .output()
         .unwrap();
     assert!(output.status.success());
+    let help = Command::new(env!("CARGO_BIN_EXE_boundra"))
+        .args(["audit", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    assert!(help.contains("[--file-cycles | --dependency-plan [--apply]]"));
+    assert!(help.contains("Review the read-only dependency plan"));
     let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
     let candidates = plan["candidates"].as_array().unwrap();
     assert_eq!(candidates.len(), 4);
