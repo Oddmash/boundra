@@ -79,6 +79,10 @@ for locale in ('en', *locales):
     index = (docs_root / locale / 'readme.md').read_text(encoding='utf-8')
     indexed = re.findall(r'^- \[[^\n]+\]\(([a-z0-9-]+)\.md\)$', index, re.M)
     assert len(indexed) == len(english_slugs) and set(indexed) == english_slugs, (locale, 'repository guide index differs from available documents')
+    suffix = '' if locale == 'en' else f'.{locale}'
+    for slug in indexed:
+        forwarding = (docs_root / f'{slug}{suffix}.md').read_text(encoding='utf-8')
+        assert re.findall(r'\]\(([^)]+)\)', forwarding) == [f'{locale}/{slug}.md'], (slug, locale, 'incorrect legacy GitHub link')
 
 scripts = Path(__file__).resolve().parent
 subprocess.run(['node', '--test', str(scripts / 'public-docs.test.mjs')], check=True)
