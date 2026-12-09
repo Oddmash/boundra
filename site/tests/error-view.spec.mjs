@@ -48,10 +48,10 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await dialog.getByRole("button", { name: /order.quantity/ }).focus();
   await page.evaluate(() => window.refreshRuntime());
   await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
-  await expect(dialog.getByRole("heading", { name: "order.id" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Expected string" })).toBeVisible();
   await dialog.getByRole("button", { name: /order.id/ }).focus();
   await page.keyboard.press("ArrowDown");
-  await expect(dialog.getByRole("heading", { name: "order.quantity" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Expected number" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
   await page.evaluate(() => window.refreshRuntime());
   await expect(dialog.getByRole("button", { name: /order.quantity/ })).toBeFocused();
@@ -62,7 +62,7 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await page.evaluate(() => document.querySelector("#trigger").focus());
   await expect(page.locator("#trigger")).not.toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(dialog.getByRole("heading", { name: /very-long-file-name/ })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Invalid boundary" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#trigger")).toBeFocused();
@@ -73,4 +73,42 @@ test("development error view preserves keyboard focus, diagnostics and restorati
   await expect.poll(originalOverflow).toEqual(["clip", "important", ""]);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#trigger")).toBeFocused();
+});
+
+test("a failed check leads with the cause and follows the host and system theme", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1000, height: 620 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setContent('<style>html[data-theme="dark"] {color-scheme:dark}</style>');
+  await page.addScriptTag({ type: "module", content: renderer + `
+    createBoundraErrorView({ openInEditor() {} }).reportBoundary({
+      source: "boundary", diagnostics: [{
+        rule: "PROJECT-002", file: "/workspace/orders", line: 0, import: "",
+        kind: "check-error", message: "Boundra CLI could not be found", detail: "spawn boundra ENOENT",
+        suggestion: "Install Boundra in this workspace, verify it with npm exec boundra -- --version, then restart Vite through your package manager."
+      }]
+    });
+  ` });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Boundra CLI could not be found" })).toBeVisible();
+  await expect(dialog.getByText("Check failed")).toBeVisible();
+  await expect(dialog.getByText("spawn boundra ENOENT")).toBeVisible();
+  await expect(dialog.getByText("/workspace/orders:0")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Open in editor" })).toHaveCount(0);
+  await expect(dialog.getByRole("list")).toHaveCount(0);
+  const panel = dialog.locator(".b-shell");
+  await expect(panel).toHaveCSS("border-top-color", "rgb(234, 88, 12)");
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  const lightCapture = testInfo.outputPath("missing-cli-light.png");
+  await page.screenshot({ path: lightCapture });
+  await testInfo.attach("missing-cli-light", { path: lightCapture, contentType: "image/png" });
+
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await expect(panel).toHaveCSS("background-color", "rgb(28, 25, 23)");
+  const darkCapture = testInfo.outputPath("missing-cli-dark.png");
+  await page.screenshot({ path: darkCapture });
+  await testInfo.attach("missing-cli-dark", { path: darkCapture, contentType: "image/png" });
+  await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  await expect(panel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(panel).toHaveCSS("background-color", "rgb(28, 25, 23)");
 });

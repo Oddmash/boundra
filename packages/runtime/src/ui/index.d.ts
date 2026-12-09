@@ -19,6 +19,8 @@ export type BoundraBoundaryDiagnostic = {
   import: string;
   message: string;
   suggestion: string;
+  kind?: "check-error";
+  detail?: string;
 };
 
 export type BoundraOverlayPayload = {

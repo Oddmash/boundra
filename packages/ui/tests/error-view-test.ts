@@ -67,6 +67,24 @@ const emptyBoundarySummary = formatBoundraBoundarySummary({
   source: "boundary",
   diagnostics: [],
 });
+
+const checkFailureSummary = formatBoundraBoundarySummary({
+  source: "boundary",
+  diagnostics: [{
+    kind: "check-error",
+    rule: "PROJECT-002",
+    file: "/workspace",
+    line: 0,
+    import: "",
+    message: "Boundra CLI could not be found",
+    suggestion: "Install Boundra in this workspace",
+    detail: "spawn boundra ENOENT",
+  }],
+});
+assert(checkFailureSummary.includes("context: /workspace")
+  && checkFailureSummary.includes("details: spawn boundra ENOENT")
+  && !checkFailureSummary.includes("line: 0") && !checkFailureSummary.includes("/workspace:0"),
+"checker failures should retain the underlying error and avoid a fictitious source line");
 assert(
   emptyBoundarySummary === "Boundra boundary diagnostics (0)",
   "empty boundary summaries should contain only the zero-count heading",

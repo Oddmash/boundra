@@ -4,6 +4,8 @@ Boundra provides one framework-neutral browser error view from `boundra/ui`.
 It renders normalized diagnostics only and never reads contract inputs, results,
 schema-provider errors, or causes.
 
+The view follows the host CSS color scheme and falls back to the system preference. A failed CLI launch or project check shows the cause and recovery step even when a source location is unavailable.
+
 ## Vite
 
 Vite applications normally need only the plugin:

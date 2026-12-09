@@ -81,6 +81,7 @@ try {
   const errorPayload = received as ReturnType<typeof runBoundaryCheck>;
   const projectError = errorPayload.diagnostics[0];
   assert(projectError?.rule === "PROJECT-001", "project loading errors should preserve the CLI diagnostic code");
+  assert(projectError?.kind === "check-error", "project loading errors should be classified as check failures");
   assert(projectError?.file === root, "project loading errors should identify the CLI root");
   assert(projectError?.message.includes("failed to load project"), "project loading errors should retain the CLI message");
   assert(projectError?.suggestion.includes("config or domain manifest"), "project loading errors should retain the CLI suggestion");
@@ -116,16 +117,36 @@ try {
     "a missing CLI must report a diagnostic instead of clearing the overlay");
   assert(missingCli.diagnostics[0]?.message.length > 0,
     "a missing CLI must provide a failure message");
+  assert(missingCli.diagnostics[0]?.message === "Boundra CLI could not be found"
+    && missingCli.diagnostics[0]?.suggestion.includes("cliPath")
+    && missingCli.diagnostics[0]?.detail?.includes("ENOENT"),
+  "a missing executable should identify the problem and retain the OS error");
+
+  const missingPlugin = boundra({ root, cliPath: join(root, "missing-boundra") });
+  let asyncMissing: ReturnType<typeof runBoundaryCheck> | undefined;
+  missingPlugin.configureServer({ ws: { send(payload) { asyncMissing = payload.data; } } });
+  await waitFor(() => asyncMissing !== undefined);
+  assert(asyncMissing?.diagnostics[0]?.message === missingCli.diagnostics[0]?.message,
+    "Vite broadcasts the same missing executable explanation");
+  missingPlugin.closeBundle();
+
+  if (process.platform !== "win32") {
+    const nonExecutable = join(root, "non-executable-boundra");
+    await writeFile(nonExecutable, "#!/bin/sh\nexit 0\n", { mode: 0o600 });
+    const blocked = runBoundaryCheck(root, nonExecutable).diagnostics[0];
+    assert(blocked?.message === "Boundra CLI could not be executed" && blocked.detail?.includes("EACCES"),
+      "an existing non-executable CLI should identify the permission problem");
+  }
 
   const previousDirectory = process.cwd();
   try {
     process.chdir(root);
     await writeFile(join(root, "check-boundaries"), "process.stdout.write('{}');\n");
-    assert(runBoundaryCheck(root, process.execPath).diagnostics[0]?.rule === "PROJECT-002",
+    assert(runBoundaryCheck(root, process.execPath).diagnostics[0]?.message === "Boundra CLI returned an invalid diagnostic response",
       "unexpected JSON must not be reported as a successful scan");
     await writeFile(join(root, "check-boundaries"),
       "process.stdout.write(JSON.stringify({ violations: [] })); process.exitCode = 2;\n");
-    assert(runBoundaryCheck(root, process.execPath).diagnostics[0]?.rule === "PROJECT-002",
+    assert(runBoundaryCheck(root, process.execPath).diagnostics[0]?.message === "Boundra boundary check failed (exit 2)",
       "a nonzero exit with empty diagnostics must not clear the overlay");
 
     await writeFile(join(root, "scan-input"), "old");
