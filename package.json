@@ -24,9 +24,10 @@
     "verify-example": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p examples/order-billing/tsconfig.json && pnpm check-config-drift && node --import tsx packages/config/tests/config-test.ts && node --import tsx packages/runtime/tests/runtime-test.ts && pnpm test-ui && tsx --tsconfig examples/order-billing/tsconfig.json examples/order-billing/src/index.ts && cargo test --workspace && node --import tsx packages/runtime/tests/vite-test.ts && pnpm test-editor && cargo run -p boundra-cli -- check-boundaries --root examples/order-billing --format json && cargo run -p boundra-cli -- graph-domains --root examples/order-billing --format json"
   },
   "devDependencies": {
+    "@oddmash/ui": "0.12.0",
+    "@types/node": "^24.0.0",
     "tsx": "^4.22.4",
-    "typescript": "^5.9.3",
-    "@types/node": "^24.0.0"
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "zod": "^4.4.3"

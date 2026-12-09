@@ -1,33 +1,60 @@
 {
-  "color": {
-    "accent": "#ea580c",
+  "shared": {
+    "surface": "color.surface",
+    "subtle": "color.bg",
+    "text": "color.text",
+    "muted": "color.muted",
+    "line": "color.border-subtle",
+    "border": "color.border",
+    "focus": "color.focus",
+    "danger": "color.danger",
+    "action": "color.action",
+    "on-action": "color.on-action",
+    "action-hover": "color.action-hover",
+    "backdrop": "overlay",
+    "shadow": "shadow",
+    "unit-border": "border.width",
+    "space-xs": "space.xs",
+    "space-sm": "space.sm",
+    "space-md": "space.md",
+    "space-lg": "space.lg",
+    "space-xl": "space.xl",
+    "radius-control": "radius.md",
+    "radius-panel": "radius.soft-surface",
+    "radius-pill": "radius.pill",
+    "font": "font.family",
+    "mono": "font.mono-family",
+    "font-size": "font.size",
+    "font-small": "font.small",
+    "font-line": "font.line",
+    "touch-target": "control.touch-target"
+  },
+  "product": {
+    "panel-width": "42rem",
+    "wide-panel-width": "58rem",
+    "list-width": "14rem",
+    "list-mobile-height": "10rem",
+    "panel-inset-desktop": "7vh",
+    "article-space": "2rem",
+    "heading-size": "clamp(1.5rem, 3.8vw, 2rem)",
+    "heading-line": "1.2",
+    "heading-weight": "650",
+    "label-weight": "600",
+    "heading-tracking": "-0.025em",
+    "status-icon-width": "2rem",
+    "focus-width": "2px",
+    "focus-offset": "2px",
+    "brand": "#ea580c"
+  },
+  "theme": {
     "light": {
-      "backdrop": "#1c19176b",
-      "surface": "#fff",
-      "subtle": "#fafaf9",
-      "text": "#1c1917",
-      "muted": "#57534e",
-      "border": "#e7e5e4",
-      "accent-text": "#9a3412",
-      "accent-surface": "#fff4ed",
-      "error": "#991b1b",
-      "shadow": "#1c191724"
+      "brand-text": "#9a3412",
+      "brand-tint": "#fff3eb"
     },
     "dark": {
-      "backdrop": "#000a",
-      "surface": "#1c1917",
-      "subtle": "#24201d",
-      "text": "#fafaf9",
-      "muted": "#c7c0b9",
-      "border": "#46403b",
-      "accent-text": "#fdba74",
-      "accent-surface": "#392417",
-      "error": "#fca5a5",
-      "shadow": "#0009"
+      "brand-text": "#fdba74",
+      "brand-tint": "#33231b"
     }
   },
-  "type": {
-    "sans": "system-ui,sans-serif",
-    "mono": "ui-monospace,SFMono-Regular,Menlo,monospace"
-  }
+  "narrow": "38rem"
 }
