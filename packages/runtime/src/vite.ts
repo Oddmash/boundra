@@ -132,6 +132,7 @@ function toCliDiagnostic(value: unknown, root: string): BoundaryDiagnostic | und
     import: "",
     message: value.message,
     suggestion: value.suggestion,
+    kind: "check-error",
   };
 }
 
@@ -139,24 +140,32 @@ export function runBoundaryCheck(root: string, cliPath = "boundra"): BoundraOver
   const result = spawnSync(cliPath, ["check-boundaries", "--root", root, "--format", "json"], {
     encoding: "utf8",
   });
-  return parseBoundaryCheck(root, result);
+  return parseBoundaryCheck(root, cliPath, result);
 }
 
 function runBoundaryCheckAsync(root: string, cliPath = "boundra"): Promise<BoundraOverlayPayload> {
   return new Promise((resolve) => {
     execFile(cliPath, ["check-boundaries", "--root", root, "--format", "json"], { encoding: "utf8" }, (error, stdout, stderr) => {
-      resolve(parseBoundaryCheck(root, {
+      resolve(parseBoundaryCheck(root, cliPath, {
         stdout,
         stderr,
         status: error ? (typeof error.code === "number" ? error.code : null) : 0,
         error: error ?? undefined,
+        signal: error?.signal,
       }));
     });
   });
 }
 
-function parseBoundaryCheck(root: string, result: { stdout: string; stderr: string; status: number | null; error?: Error }): BoundraOverlayPayload {
+type CheckResult = {
+  stdout: string;
+  stderr: string;
+  status: number | null;
+  error?: { code?: string | number | null; message: string };
+  signal?: string | null;
+};
 
+function parseBoundaryCheck(root: string, cliPath: string, result: CheckResult): BoundraOverlayPayload {
   try {
     const output: unknown = JSON.parse(result.stdout);
     if (isRecord(output) && output.status === "error" && Array.isArray(output.errors)) {
@@ -173,6 +182,7 @@ function parseBoundaryCheck(root: string, result: { stdout: string; stderr: stri
     }
   } catch {}
 
+  const failure = describeCheckFailure(cliPath, result);
   return {
     source: "boundary",
     diagnostics: [{
@@ -180,8 +190,47 @@ function parseBoundaryCheck(root: string, result: { stdout: string; stderr: stri
       file: root,
       line: 0,
       import: "",
-      message: result.stderr?.trim() || result.error?.message || "invalid response from Boundra boundary check",
-      suggestion: "ensure the Boundra CLI is installed and the project config is valid",
+      kind: "check-error",
+      ...failure,
     }],
+  };
+}
+
+function describeCheckFailure(cliPath: string, result: CheckResult) {
+  const code = result.error?.code;
+  const detail = result.stderr?.trim() || (result.status === null ? result.error?.message : undefined);
+  if (code === "ENOENT") {
+    return {
+      message: "Boundra CLI could not be found",
+      suggestion: cliPath === "boundra"
+        ? "Install Boundra in this workspace, verify it with npm exec boundra -- --version, then restart Vite through your package manager."
+        : "Set cliPath in your Vite configuration to an existing Boundra executable, then restart Vite.",
+      detail,
+    };
+  }
+  if (code === "EACCES" || code === "EPERM" || code === "ENOEXEC") {
+    return {
+      message: "Boundra CLI could not be executed",
+      suggestion: "Check that the CLI can be executed on this platform and that the development process has permission to run it.",
+      detail,
+    };
+  }
+  const suggestion = "Run boundra check-boundaries --format json from the workspace root to inspect the failure.";
+  if (code === "ENOBUFS" || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+    return { message: "Boundra CLI output exceeded the development check limit", suggestion, detail };
+  }
+  if (result.signal) {
+    return { message: `Boundra boundary check was interrupted (${result.signal})`, suggestion, detail };
+  }
+  if (typeof result.status === "number" && result.status > 1) {
+    return { message: `Boundra boundary check failed (exit ${result.status})`, suggestion, detail };
+  }
+  if (result.status === null) {
+    return { message: "Boundra CLI could not complete the boundary check", suggestion, detail };
+  }
+  return {
+    message: "Boundra CLI returned an invalid diagnostic response",
+    suggestion: "Verify that Vite is running the Boundra CLI version installed for this project, then retry the check.",
+    detail,
   };
 }

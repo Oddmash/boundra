@@ -21,6 +21,8 @@ export type BoundraBoundaryDiagnostic = {
   import: string;
   message: string;
   suggestion: string;
+  kind?: "check-error";
+  detail?: string;
 };
 
 export type BoundraOverlayPayload = {
@@ -49,6 +51,8 @@ type OverlayEntry = {
   suggestion: string;
   metadata: ReadonlyArray<readonly [label: string, value: string]>;
   editorLocation?: string;
+  checkError?: boolean;
+  detail?: string;
 };
 
 const overlayId = "__boundra_error_view__";
@@ -71,12 +75,18 @@ export function createBoundraErrorView(
   let root: HTMLDialogElement | undefined;
   let previousFocus: HTMLElement | undefined;
   let restoreScroll: (() => void) | undefined;
+  let themeObserver: MutationObserver | undefined;
+  let stopThemeListener: (() => void) | undefined;
 
   const close = () => {
     if (!root) return;
     root.close();
     root.remove();
     root = undefined;
+    themeObserver?.disconnect();
+    themeObserver = undefined;
+    stopThemeListener?.();
+    stopThemeListener = undefined;
     restoreScroll?.();
     restoreScroll = undefined;
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
@@ -131,6 +141,26 @@ export function createBoundraErrorView(
         }
       });
       target.append(root);
+      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
+      const syncTheme = () => {
+        if (!root) return;
+        const schemes = getComputedStyle(target).colorScheme.split(" ");
+        const prefersDark = schemes.includes("dark") === schemes.includes("light")
+          ? systemTheme.matches : schemes.includes("dark");
+        const theme = prefersDark ? "dark" : "light";
+        if (root.style.colorScheme === theme) return;
+        root.style.colorScheme = theme;
+        for (const [name, value] of Object.entries(overlayTokens.color[theme])) {
+          root.style.setProperty(`--b-${name}`, value);
+        }
+      };
+      syncTheme();
+      themeObserver = new MutationObserver(syncTheme);
+      for (let host: HTMLElement | null = target; host; host = host.parentElement) {
+        themeObserver.observe(host, { attributes: true });
+      }
+      systemTheme.addEventListener("change", syncTheme);
+      stopThemeListener = () => systemTheme.removeEventListener("change", syncTheme);
     }
     renderOverlay({
       root,
@@ -250,20 +280,26 @@ function createRuntimeEntries(error: BoundraRuntimeDiagnostic): OverlayEntry[] {
 function createBoundaryEntries(
   diagnostics: ReadonlyArray<BoundraBoundaryDiagnostic>,
 ): OverlayEntry[] {
-  return diagnostics.map((diagnostic) => ({
-    code: diagnostic.rule,
-    title: `${diagnostic.file}:${diagnostic.line}`,
-    message: diagnostic.message,
-    suggestion: diagnostic.suggestion,
-    metadata: [
-      ["file", diagnostic.file],
-      ["line", String(diagnostic.line)],
-      ...(diagnostic.import ? [["import", diagnostic.import] as const] : []),
-    ],
-    editorLocation: diagnostic.line > 0
-      ? `${diagnostic.file}:${diagnostic.line}`
-      : undefined,
-  }));
+  return diagnostics.map((diagnostic) => {
+    const checkError = diagnostic.kind === "check-error"
+      || (diagnostic.line <= 0 && !diagnostic.rule.startsWith("BR-"));
+    const hasLine = Number.isInteger(diagnostic.line) && diagnostic.line > 0;
+    const location = diagnostic.file && hasLine ? `${diagnostic.file}:${diagnostic.line}` : undefined;
+    return {
+      code: diagnostic.rule,
+      title: location ?? (checkError ? "Boundary check failed" : diagnostic.file || "Boundary diagnostic"),
+      message: diagnostic.message,
+      suggestion: diagnostic.suggestion,
+      metadata: [
+        ...(diagnostic.file ? [[checkError ? "context" : "file", diagnostic.file] as const] : []),
+        ...(hasLine ? [["line", String(diagnostic.line)] as const] : []),
+        ...(diagnostic.import ? [["import", diagnostic.import] as const] : []),
+      ],
+      editorLocation: checkError ? undefined : location,
+      checkError,
+      detail: diagnostic.detail,
+    };
+  });
 }
 
 function formatOverlaySummary(
@@ -280,6 +316,7 @@ function formatOverlaySummary(
       metadata,
       `message: ${entry.message}`,
       `suggestion: ${entry.suggestion}`,
+      entry.detail && `details: ${entry.detail}`,
     ].filter(Boolean).join("\n");
   });
   return [heading, ...details].join("\n\n");
@@ -336,32 +373,99 @@ function renderOverlay(options: {
   if (root.dataset.activeDiagnostic !== scope) status.textContent = "";
   root.dataset.activeDiagnostic = scope;
   root.dataset.activeSource = options.activeSource;
-  const { color, opacity, size, space, type } = overlayTokens;
+  const { color, type } = overlayTokens;
+  const multipleSources = options.entries.runtime.length > 0 && options.entries.boundary.length > 0;
+  const multipleEntries = activeEntries.length > 1;
+  const category = options.activeSource === "runtime" ? "Runtime error"
+    : selected.checkError ? "Check failed" : "Boundary violation";
   root.querySelector<HTMLElement>(".b-content")!.innerHTML = `
     <style>
-      #${overlayId}{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border:0;box-sizing:border-box;z-index:${size.layer};padding:${size.framePaddingBlock} ${size.framePaddingInline};background:${color.backdrop};color:${color.text};font-family:${type.mono};overflow:auto}
-      #${overlayId} *{box-sizing:border-box}#${overlayId} button{font:inherit}#${overlayId} .b-shell{width:min(${size.shellWidth},100%);min-height:${size.shellHeight};margin:auto;border:${size.border} solid ${color.shellBorder};border-radius:${size.shellRadius};background:${color.shell};box-shadow:${size.shellElevation} ${color.shadow};overflow:hidden}
-      #${overlayId} .b-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:${space.px10};padding:${space.px15} ${space.px20};background:${color.accent};color:${color.onAccent}}#${overlayId} .b-brand{font-size:${type.label};font-weight:${type.heavy};letter-spacing:${type.brandTracking};text-transform:uppercase}#${overlayId} .b-actions{display:flex;flex-wrap:wrap;gap:${space.px8}}
-      #${overlayId} .b-action{border:${size.border} solid ${color.actionBorder};border-radius:${size.pillRadius};padding:${space.px7} ${space.px11};background:${color.action};color:${color.onAccent};font-size:${type.label};font-weight:${type.strong};cursor:pointer}#${overlayId} .b-action:hover{background:${color.focus}}#${overlayId} .b-action:focus-visible,#${overlayId} .b-tab:focus-visible,#${overlayId} .b-item:focus-visible,#${overlayId} .b-editor:focus-visible{outline:${size.emphasisBorder} solid ${color.focus};outline-offset:${size.focusOffset}}
-      #${overlayId} .b-tabs{display:flex;flex-wrap:wrap;gap:${space.px8};padding:${space.px14} ${space.px20};border-bottom:${size.border} solid ${color.separator};background:${color.secondarySurface}}#${overlayId} .b-tab{border:${size.border} solid ${color.tabBorder};border-radius:${size.pillRadius};padding:${space.px8} ${space.px13};background:transparent;color:${color.tabText};font-size:${type.label};cursor:pointer}#${overlayId} .b-tab[aria-pressed=true]{border-color:${color.accent};background:${color.selectedTab};color:${color.selectedTabText}}#${overlayId} .b-tab:disabled{opacity:${opacity.disabledTab};cursor:not-allowed}
-      #${overlayId} .b-layout{display:grid;grid-template-columns:${size.listColumn} minmax(0,1fr);min-height:${size.layoutHeight}}#${overlayId} .b-list{margin:0;padding:${space.px14};list-style:none;border-right:${size.border} solid ${color.separator};background:${color.list};overflow:auto}#${overlayId} .b-item{display:block;width:100%;margin:0 0 ${space.px8};border:${size.border} solid ${color.itemBorder};border-radius:${size.itemRadius};padding:${space.px14};background:${color.item};color:${color.itemText};text-align:left;cursor:pointer}#${overlayId} .b-item[aria-current=true]{border-color:${color.accent};background:${color.selectedItem}}#${overlayId} .b-code{display:block;margin-bottom:${space.px7};color:${color.accent};font-size:${type.code};font-weight:${type.heavy};letter-spacing:${type.labelTracking}}#${overlayId} .b-item-title{display:block;overflow:hidden;font-size:${type.item};line-height:${type.itemLineHeight};overflow-wrap:anywhere;white-space:normal}
-      #${overlayId} .b-detail{padding:${size.detailPadding};overflow:auto}#${overlayId} .b-kicker{margin:0 0 ${space.px10};color:${color.accent};font-size:${type.label};font-weight:${type.heavy};letter-spacing:${type.labelTracking};text-transform:uppercase}#${overlayId} h1{margin:0 0 ${space.px28};font:${type.headingWeight} ${type.heading}/${type.headingLineHeight} ${type.sans};letter-spacing:${type.headingTracking};overflow-wrap:anywhere}#${overlayId} dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:${space.px8} ${space.px18};margin:0 0 ${space.px24};padding:${space.px16} ${space.px18};border:${size.border} solid ${color.separator};border-radius:${size.metadataRadius};background:${color.secondarySurface};font-size:${type.label}}#${overlayId} dt{color:${color.metadataLabel}}#${overlayId} dd{margin:0;color:${color.metadataText};overflow-wrap:anywhere}
-      #${overlayId} .b-message{margin:0;padding:${space.px18};border-left:${size.emphasisBorder} solid ${color.accent};background:${color.message};color:${color.messageText};white-space:pre-wrap;overflow-wrap:anywhere;line-height:${type.bodyLineHeight}}#${overlayId} .b-fix{margin:${space.px24} 0 0;color:${color.suggestion};font:${type.suggestion}/${type.bodyLineHeight} ${type.sans}}#${overlayId} .b-fix strong{color:${color.accent}}#${overlayId} .b-editor{margin-top:${space.px20};border:0;border-bottom:${size.border} solid ${color.accent};padding:0 0 ${space.px2};background:transparent;color:${color.accent};cursor:pointer}
-      #${overlayId}::backdrop{background:transparent}
-      #${overlayId} .b-action,#${overlayId} .b-tab,#${overlayId} .b-editor{min-height:36px}
-      #${overlayId} .b-action,#${overlayId} .b-tab,#${overlayId} .b-item{transition:background-color 140ms ease,border-color 140ms ease}
-      #${overlayId} .b-status{position:fixed;bottom:16px;right:16px;max-width:calc(100% - 32px);margin:0;padding:12px 16px;border:1px solid ${color.shellBorder};border-radius:${size.metadataRadius};background:${color.shell};color:${color.metadataText};font-size:${type.label};pointer-events:none}#${overlayId} .b-status:empty{padding:0;border:0;clip-path:inset(50%)}
-      #${overlayId}[open]{animation:boundra-error-enter 160ms ease-out}
-      @keyframes boundra-error-enter{from{opacity:0}to{opacity:1}}
-      @media(max-width:${size.mobileBreakpoint}){#${overlayId}{padding:0}#${overlayId} .b-shell{min-height:100%;border:0;border-radius:0}#${overlayId} .b-head{align-items:flex-start}#${overlayId} .b-layout{display:block}#${overlayId} .b-list{display:block;max-height:220px;min-height:0;border-right:0;border-bottom:${size.border} solid ${color.separator};overflow:auto}#${overlayId} .b-item{min-width:0;margin:0 0 ${space.px8}}#${overlayId} .b-detail{padding:${space.px24} ${space.px20}}#${overlayId} dl{grid-template-columns:1fr;gap:${space.px4}}#${overlayId} dd{margin-bottom:${space.px8}}}
+      #${overlayId}{
+        position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+        border:0;box-sizing:border-box;padding:clamp(16px,8vh,84px) clamp(12px,5vw,48px);
+        background:transparent;color:var(--b-text);font:14px/1.5 ${type.sans};overflow:auto
+      }
+      #${overlayId}::backdrop{background:var(--b-backdrop)}
+      #${overlayId} *{box-sizing:border-box}
+      #${overlayId} .b-shell{
+        width:min(650px,100%);margin:auto;border:1px solid var(--b-border);border-top:3px solid ${color.accent};
+        border-radius:12px;background:var(--b-surface);box-shadow:0 16px 48px var(--b-shadow);overflow:hidden
+      }
+      #${overlayId} .b-shell.b-multiple{width:min(880px,100%)}
+      #${overlayId} .b-head{
+        display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+        padding:12px 20px;border-bottom:1px solid var(--b-border)
+      }
+      #${overlayId} .b-brand{font-weight:750;color:var(--b-accent-text)}
+      #${overlayId} .b-actions,#${overlayId} .b-tabs{display:flex;flex-wrap:wrap;gap:8px}
+      #${overlayId} .b-tabs{padding:8px 20px;border-bottom:1px solid var(--b-border)}
+      #${overlayId} button{
+        font:inherit;color:inherit;min-height:36px;padding:6px 10px;
+        border:1px solid var(--b-border);border-radius:6px;background:var(--b-surface);cursor:pointer
+      }
+      #${overlayId} button:hover{background:var(--b-subtle)}
+      #${overlayId} button:focus-visible{outline:2px solid var(--b-accent-text);outline-offset:2px}
+      #${overlayId} .b-tab[aria-pressed=true],#${overlayId} .b-item[aria-current=true]{
+        color:var(--b-accent-text);background:var(--b-accent-surface);border-color:${color.accent}
+      }
+      #${overlayId} .b-multiple .b-layout{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr)}
+      #${overlayId} .b-list{
+        list-style:none;margin:0;padding:12px;max-height:55vh;overflow:auto;
+        border-right:1px solid var(--b-border);background:var(--b-subtle)
+      }
+      #${overlayId} .b-list li+li{margin-top:6px}
+      #${overlayId} .b-item{width:100%;text-align:left;overflow-wrap:anywhere}
+      #${overlayId} .b-code{font:600 12px/1.5 ${type.mono};color:var(--b-muted)}
+      #${overlayId} .b-item-title{display:block;font-size:13px}
+      #${overlayId} .b-detail{min-width:0;padding:clamp(16px,3vw,28px);overflow-wrap:anywhere}
+      #${overlayId} .b-kicker{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 7px;font-weight:650;color:var(--b-error)}
+      #${overlayId} h1{
+        margin:0;font:720 clamp(20px,3vw,27px)/1.22 ${type.sans};letter-spacing:-.02em;white-space:pre-wrap
+      }
+      #${overlayId} .b-fix{margin:16px 0}
+      #${overlayId} .b-fix p{margin:2px 0 0;color:var(--b-muted);white-space:pre-wrap}
+      #${overlayId} dl{
+        display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;
+        margin:16px 0 0;padding-top:12px;border-top:1px solid var(--b-border);font:12px/1.5 ${type.mono}
+      }
+      #${overlayId} dt{color:var(--b-muted)}
+      #${overlayId} dd{margin:0}
+      #${overlayId} .b-message{
+        margin:12px 0 0;padding:10px 12px;background:var(--b-subtle);color:var(--b-muted);
+        border:1px solid var(--b-border);border-radius:6px;font:12px/1.5 ${type.mono};white-space:pre-wrap
+      }
+      #${overlayId} .b-editor{margin-top:14px;color:var(--b-accent-text)}
+      #${overlayId} .b-status{
+        position:fixed;bottom:16px;right:16px;max-width:calc(100% - 32px);margin:0;padding:8px 12px;
+        border:1px solid var(--b-border);border-radius:6px;background:var(--b-surface);pointer-events:none
+      }
+      #${overlayId} .b-status:empty{padding:0;border:0;clip-path:inset(50%)}
+      @media(max-width:600px){
+        #${overlayId} .b-head,#${overlayId} .b-tabs{padding-inline:12px}
+        #${overlayId} .b-multiple .b-layout{display:block}
+        #${overlayId} .b-list{max-height:140px;border-right:0;border-bottom:1px solid var(--b-border)}
+      }
       @media(prefers-reduced-motion:reduce){#${overlayId},#${overlayId} *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
     </style>
-    <section class="b-shell">
-      <header class="b-head"><span class="b-brand">Boundra development error view</span><div class="b-actions"><button class="b-action" data-copy type="button">Copy report</button><button class="b-action" data-dismiss type="button" aria-label="Dismiss current Boundra diagnostics">Dismiss · Esc</button></div></header>
-      <nav class="b-tabs" aria-label="Diagnostic sources">${renderSourceTab("runtime", options)}${renderSourceTab("boundary", options)}</nav>
+    <section class="b-shell${multipleEntries ? " b-multiple" : ""}">
+      <header class="b-head">
+        <span class="b-brand">Boundra</span>
+        <div class="b-actions">
+          <button data-copy type="button">Copy report</button>
+          <button data-dismiss type="button" aria-label="Dismiss current Boundra diagnostics">Dismiss · Esc</button>
+        </div>
+      </header>
+      ${multipleSources ? `<nav class="b-tabs" aria-label="Diagnostic sources">${renderSourceTab("runtime", options)}${renderSourceTab("boundary", options)}</nav>` : ""}
       <div class="b-layout">
-        <ol class="b-list" aria-label="${escapeHtml(options.activeSource)} diagnostics">${activeEntries.map((entry, index) => renderEntryButton(entry, index, index === options.activeIndex)).join("")}</ol>
-        <section class="b-detail"><p class="b-kicker">${escapeHtml(selected.code)} · ${options.activeIndex + 1} of ${activeEntries.length}</p><h1 id="${overlayId}_title">${escapeHtml(selected.title)}</h1><dl>${selected.metadata.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl><pre class="b-message">${escapeHtml(selected.message)}</pre><p class="b-fix"><strong>How to fix</strong><br>${escapeHtml(selected.suggestion)}</p>${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}</section>
+        ${multipleEntries ? `<ol class="b-list" aria-label="${options.activeSource} diagnostics">${activeEntries.map((entry, index) => renderEntryButton(entry, index, index === options.activeIndex)).join("")}</ol>` : ""}
+        <section class="b-detail">
+          <p class="b-kicker">${category}<code class="b-code">${escapeHtml(selected.code)}</code>${multipleEntries ? `<span class="b-code">${options.activeIndex + 1} of ${activeEntries.length}</span>` : ""}</p>
+          <h1 id="${overlayId}_title">${escapeHtml(selected.message || selected.title)}</h1>
+          ${selected.suggestion ? `<div class="b-fix"><strong>How to fix</strong><p>${escapeHtml(selected.suggestion)}</p></div>` : ""}
+          ${selected.metadata.length ? `<dl>${selected.metadata.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>` : ""}
+          ${selected.detail ? `<pre class="b-message">${escapeHtml(selected.detail)}</pre>` : ""}
+          ${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}
+        </section>
       </div>
     </section>`;
 
@@ -430,7 +534,8 @@ function renderSourceTab(source: OverlaySource, options: {
   activeSource: OverlaySource;
 }) {
   const count = options.entries[source].length;
-  const label = source === "runtime" ? "Runtime" : "Boundaries";
+  const label = source === "runtime" ? "Runtime"
+    : options.entries.boundary.some((entry) => entry.checkError) ? "Checks" : "Boundaries";
   return `<button class="b-tab" data-source="${source}" type="button" aria-pressed="${source === options.activeSource}" ${count === 0 ? "disabled" : ""}>${label} · ${count}</button>`;
 }
 
