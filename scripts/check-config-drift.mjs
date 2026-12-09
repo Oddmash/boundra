@@ -8,8 +8,15 @@ const root = process.cwd();
 const rustPath = path.join(root, "crates/core/src/lib.rs");
 const typescriptPath = path.join(root, "packages/config/src/index.ts");
 
-const rustSource = fs.readFileSync(rustPath, "utf8");
-const typescriptSourceText = fs.readFileSync(typescriptPath, "utf8");
+// Read both source files so the existing comparison covers the compiled declarations.
+const rustSource = [
+  rustPath,
+  path.join(root, "crates/core/src/opt-in-config.generated.rs"),
+].map((source) => fs.readFileSync(source, "utf8")).join("\n");
+const typescriptSourceText = [
+  typescriptPath,
+  path.join(root, "packages/config/src/opt-in-config.generated.ts"),
+].map((source) => fs.readFileSync(source, "utf8")).join("\n");
 const typescriptSource = ts.createSourceFile(
   typescriptPath,
   typescriptSourceText,
