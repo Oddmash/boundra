@@ -122,16 +122,18 @@ export function createBoundraErrorView(
       status.className = "b-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
-      root.append(content, status);
+      const style = document.createElement("style");
+      style.textContent = overlayStyles;
+      root.append(style, content, status);
       root.addEventListener("cancel", (event) => {
         event.preventDefault();
         dismiss();
       });
       root.addEventListener("keydown", (event) => {
         if (event.key !== "Tab" || !root) return;
-        const buttons = [...root.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-        const first = buttons[0];
-        const last = buttons[buttons.length - 1];
+        const controls = [...root.querySelectorAll<HTMLElement>("button:not(:disabled), summary")];
+        const first = controls[0];
+        const last = controls.at(-1);
         if (event.shiftKey && document.activeElement === first && last) {
           event.preventDefault();
           last.focus();
@@ -150,7 +152,7 @@ export function createBoundraErrorView(
         const theme = prefersDark ? "dark" : "light";
         if (root.style.colorScheme === theme) return;
         root.style.colorScheme = theme;
-        for (const [name, value] of Object.entries(overlayTokens.color[theme])) {
+        for (const [name, value] of Object.entries(overlayTokens.themes[theme])) {
           root.style.setProperty(`--b-${name}`, value);
         }
       };
@@ -361,7 +363,8 @@ function renderOverlay(options: {
     : focused?.hasAttribute("data-index") ? undefined
     : focused?.hasAttribute("data-editor") ? "[data-editor]"
     : focused?.hasAttribute("data-copy") ? "[data-copy]"
-    : focused?.hasAttribute("data-dismiss") ? "[data-dismiss]" : undefined;
+    : focused?.hasAttribute("data-dismiss") ? "[data-dismiss]"
+    : focused?.matches("summary") ? ".b-technical summary" : undefined;
   const focusedEntry = focused?.dataset.entryKey;
   const previousSource = root.dataset.activeSource;
   const previousScroll = root.querySelector(".b-list")?.scrollTop ?? 0;
@@ -370,101 +373,46 @@ function renderOverlay(options: {
   const selected = activeEntries[options.activeIndex]!;
   const scope = JSON.stringify([options.activeSource, entryKey(selected)]);
   const status = root.querySelector<HTMLElement>(".b-status")!;
-  if (root.dataset.activeDiagnostic !== scope) status.textContent = "";
+  const sameDiagnostic = root.dataset.activeDiagnostic === scope;
+  const showTechnical = sameDiagnostic && root.querySelector<HTMLDetailsElement>(".b-technical")?.open;
+  if (!sameDiagnostic) status.textContent = "";
   root.dataset.activeDiagnostic = scope;
   root.dataset.activeSource = options.activeSource;
-  const { color, type } = overlayTokens;
   const multipleSources = options.entries.runtime.length > 0 && options.entries.boundary.length > 0;
   const multipleEntries = activeEntries.length > 1;
   const category = options.activeSource === "runtime" ? "Runtime error"
     : selected.checkError ? "Check failed" : "Boundary violation";
+  const metadata = selected.metadata.length ? `<dl>${selected.metadata.map(([label, value]) =>
+    `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>` : "";
+  const detail = selected.detail ? `<pre class="b-message">${escapeHtml(selected.detail)}</pre>` : "";
   root.querySelector<HTMLElement>(".b-content")!.innerHTML = `
-    <style>
-      #${overlayId}{
-        position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
-        border:0;box-sizing:border-box;padding:clamp(16px,8vh,84px) clamp(12px,5vw,48px);
-        background:transparent;color:var(--b-text);font:14px/1.5 ${type.sans};overflow:auto
-      }
-      #${overlayId}::backdrop{background:var(--b-backdrop)}
-      #${overlayId} *{box-sizing:border-box}
-      #${overlayId} .b-shell{
-        width:min(650px,100%);margin:auto;border:1px solid var(--b-border);border-top:3px solid ${color.accent};
-        border-radius:12px;background:var(--b-surface);box-shadow:0 16px 48px var(--b-shadow);overflow:hidden
-      }
-      #${overlayId} .b-shell.b-multiple{width:min(880px,100%)}
-      #${overlayId} .b-head{
-        display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
-        padding:12px 20px;border-bottom:1px solid var(--b-border)
-      }
-      #${overlayId} .b-brand{font-weight:750;color:var(--b-accent-text)}
-      #${overlayId} .b-actions,#${overlayId} .b-tabs{display:flex;flex-wrap:wrap;gap:8px}
-      #${overlayId} .b-tabs{padding:8px 20px;border-bottom:1px solid var(--b-border)}
-      #${overlayId} button{
-        font:inherit;color:inherit;min-height:36px;padding:6px 10px;
-        border:1px solid var(--b-border);border-radius:6px;background:var(--b-surface);cursor:pointer
-      }
-      #${overlayId} button:hover{background:var(--b-subtle)}
-      #${overlayId} button:focus-visible{outline:2px solid var(--b-accent-text);outline-offset:2px}
-      #${overlayId} .b-tab[aria-pressed=true],#${overlayId} .b-item[aria-current=true]{
-        color:var(--b-accent-text);background:var(--b-accent-surface);border-color:${color.accent}
-      }
-      #${overlayId} .b-multiple .b-layout{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr)}
-      #${overlayId} .b-list{
-        list-style:none;margin:0;padding:12px;max-height:55vh;overflow:auto;
-        border-right:1px solid var(--b-border);background:var(--b-subtle)
-      }
-      #${overlayId} .b-list li+li{margin-top:6px}
-      #${overlayId} .b-item{width:100%;text-align:left;overflow-wrap:anywhere}
-      #${overlayId} .b-code{font:600 12px/1.5 ${type.mono};color:var(--b-muted)}
-      #${overlayId} .b-item-title{display:block;font-size:13px}
-      #${overlayId} .b-detail{min-width:0;padding:clamp(16px,3vw,28px);overflow-wrap:anywhere}
-      #${overlayId} .b-kicker{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 7px;font-weight:650;color:var(--b-error)}
-      #${overlayId} h1{
-        margin:0;font:720 clamp(20px,3vw,27px)/1.22 ${type.sans};letter-spacing:-.02em;white-space:pre-wrap
-      }
-      #${overlayId} .b-fix{margin:16px 0}
-      #${overlayId} .b-fix p{margin:2px 0 0;color:var(--b-muted);white-space:pre-wrap}
-      #${overlayId} dl{
-        display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;
-        margin:16px 0 0;padding-top:12px;border-top:1px solid var(--b-border);font:12px/1.5 ${type.mono}
-      }
-      #${overlayId} dt{color:var(--b-muted)}
-      #${overlayId} dd{margin:0}
-      #${overlayId} .b-message{
-        margin:12px 0 0;padding:10px 12px;background:var(--b-subtle);color:var(--b-muted);
-        border:1px solid var(--b-border);border-radius:6px;font:12px/1.5 ${type.mono};white-space:pre-wrap
-      }
-      #${overlayId} .b-editor{margin-top:14px;color:var(--b-accent-text)}
-      #${overlayId} .b-status{
-        position:fixed;bottom:16px;right:16px;max-width:calc(100% - 32px);margin:0;padding:8px 12px;
-        border:1px solid var(--b-border);border-radius:6px;background:var(--b-surface);pointer-events:none
-      }
-      #${overlayId} .b-status:empty{padding:0;border:0;clip-path:inset(50%)}
-      @media(max-width:600px){
-        #${overlayId} .b-head,#${overlayId} .b-tabs{padding-inline:12px}
-        #${overlayId} .b-multiple .b-layout{display:block}
-        #${overlayId} .b-list{max-height:140px;border-right:0;border-bottom:1px solid var(--b-border)}
-      }
-      @media(prefers-reduced-motion:reduce){#${overlayId},#${overlayId} *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-    </style>
     <section class="b-shell${multipleEntries ? " b-multiple" : ""}">
       <header class="b-head">
-        <span class="b-brand">Boundra</span>
-        <div class="b-actions">
-          <button data-copy type="button">Copy report</button>
-          <button data-dismiss type="button" aria-label="Dismiss current Boundra diagnostics">Dismiss · Esc</button>
-        </div>
+        <span class="b-brand"><img src="${overlayTokens.brandMark}" alt="">Boundra</span>
+        <button class="b-dismiss" data-dismiss type="button" aria-label="Dismiss current Boundra diagnostics" title="Dismiss (Esc)">×</button>
       </header>
       ${multipleSources ? `<nav class="b-tabs" aria-label="Diagnostic sources">${renderSourceTab("runtime", options)}${renderSourceTab("boundary", options)}</nav>` : ""}
       <div class="b-layout">
         ${multipleEntries ? `<ol class="b-list" aria-label="${options.activeSource} diagnostics">${activeEntries.map((entry, index) => renderEntryButton(entry, index, index === options.activeIndex)).join("")}</ol>` : ""}
         <section class="b-detail">
-          <p class="b-kicker">${category}<code class="b-code">${escapeHtml(selected.code)}</code>${multipleEntries ? `<span class="b-code">${options.activeIndex + 1} of ${activeEntries.length}</span>` : ""}</p>
-          <h1 id="${overlayId}_title">${escapeHtml(selected.message || selected.title)}</h1>
-          ${selected.suggestion ? `<div class="b-fix"><strong>How to fix</strong><p>${escapeHtml(selected.suggestion)}</p></div>` : ""}
-          ${selected.metadata.length ? `<dl>${selected.metadata.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>` : ""}
-          ${selected.detail ? `<pre class="b-message">${escapeHtml(selected.detail)}</pre>` : ""}
-          ${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}
+          <div class="b-title">
+            <span class="b-indicator" aria-hidden="true">!</span>
+            <div>
+              <p class="b-category">${category}<code class="b-code">${escapeHtml(selected.code)}</code></p>
+              <h1 id="${overlayId}_title">${escapeHtml(selected.message || selected.title)}</h1>
+            </div>
+          </div>
+          ${selected.suggestion ? `<div class="b-fix"><h2>How to fix</h2><p>${escapeHtml(selected.suggestion)}</p></div>` : ""}
+          ${selected.checkError && (selected.detail || selected.metadata.length) ? `
+            <details class="b-technical"${showTechnical ? " open" : ""}>
+              <summary>Technical details</summary>
+              ${metadata}
+              ${detail}
+            </details>` : metadata + detail}
+          <footer class="b-actions">
+            ${selected.editorLocation && options.onOpenInEditor ? `<button class="b-editor" data-editor="${escapeHtml(selected.editorLocation)}" type="button">Open in editor ↗</button>` : ""}
+            <button class="b-copy" data-copy type="button">Copy report</button>
+          </footer>
         </section>
       </div>
     </section>`;
@@ -498,13 +446,13 @@ function renderOverlay(options: {
   const list = root.querySelector<HTMLElement>(".b-list");
   if (list) list.scrollTop = previousScroll;
   root.scrollTop = previousRootScroll;
-  const nextFocus = focusSelector ? root.querySelector<HTMLButtonElement>(focusSelector)
+  const nextFocus = focusSelector ? root.querySelector<HTMLElement>(focusSelector)
     : focusedEntry && previousSource === options.activeSource
       ? [...root.querySelectorAll<HTMLButtonElement>("[data-index]")].find((button) => button.dataset.entryKey === focusedEntry)
         ?? root.querySelector<HTMLButtonElement>(`[data-index="${options.activeIndex}"]`)
       : undefined;
   if (focused) {
-    (nextFocus && !nextFocus.disabled ? nextFocus : root.querySelector<HTMLButtonElement>("[data-dismiss]"))
+    (nextFocus && !nextFocus.matches(":disabled") ? nextFocus : root.querySelector<HTMLButtonElement>("[data-dismiss]"))
       ?.focus({ preventScroll: true });
   }
   root.querySelectorAll<HTMLButtonElement>("[data-source], [data-index]").forEach((button) => {
@@ -589,3 +537,134 @@ function escapeHtml(value: string) {
     "\"": "&quot;",
   })[character]!);
 }
+
+const overlayStyles = `
+  #${overlayId}{
+    position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;
+    border:0;box-sizing:border-box;padding:clamp(var(--b-space-lg),var(--b-panel-inset-desktop),var(--b-article-space) * 3) var(--b-space-lg);
+    background:transparent;color:var(--b-text);
+    font:var(--b-font-size)/var(--b-font-line) var(--b-font);
+    overflow:auto;overscroll-behavior:contain
+  }
+  #${overlayId}::backdrop{background:var(--b-backdrop)}
+  #${overlayId} *{box-sizing:border-box}
+  #${overlayId} .b-shell{
+    width:min(var(--b-panel-width),100%);margin:auto;
+    border:var(--b-unit-border) solid var(--b-line);border-radius:var(--b-radius-panel);
+    background:var(--b-surface);box-shadow:var(--b-shadow);overflow:hidden
+  }
+  #${overlayId} .b-shell.b-multiple{width:min(var(--b-wide-panel-width),100%)}
+  #${overlayId} .b-head{
+    display:flex;align-items:center;justify-content:space-between;gap:var(--b-space-md);
+    padding:var(--b-space-xs) var(--b-space-lg) var(--b-space-xs) var(--b-space-xl);
+    border-bottom:var(--b-unit-border) solid var(--b-line)
+  }
+  #${overlayId} .b-brand{display:flex;align-items:center;gap:var(--b-space-sm);font-weight:var(--b-heading-weight)}
+  #${overlayId} .b-brand img{
+    width:var(--b-space-xl);height:var(--b-space-xl);border-radius:var(--b-radius-control)
+  }
+  #${overlayId} .b-tabs{
+    display:flex;gap:var(--b-space-sm);flex-wrap:wrap;
+    padding:var(--b-space-sm) var(--b-space-lg);border-bottom:var(--b-unit-border) solid var(--b-line)
+  }
+  #${overlayId} button,#${overlayId} summary{
+    color:inherit;font:inherit;font-weight:var(--b-label-weight);
+    min-height:var(--b-touch-target);cursor:pointer
+  }
+  #${overlayId} button{
+    padding:var(--b-space-xs) var(--b-space-md);background:transparent;
+    border:var(--b-unit-border) solid transparent;border-radius:var(--b-radius-control)
+  }
+  #${overlayId} button:hover{background:var(--b-subtle)}
+  #${overlayId} :is(button,summary):focus-visible{
+    outline:var(--b-focus-width) solid var(--b-focus);outline-offset:var(--b-focus-offset)
+  }
+  #${overlayId} .b-dismiss{
+    min-width:var(--b-touch-target);padding:0;color:var(--b-muted);
+    font-size:var(--b-space-xl);font-weight:normal;line-height:1
+  }
+  #${overlayId} .b-tab[aria-pressed=true],#${overlayId} .b-item[aria-current=true]{
+    color:var(--b-brand-text);background:var(--b-brand-tint);border-color:currentColor
+  }
+  #${overlayId} .b-multiple .b-layout{display:grid;grid-template-columns:minmax(0,var(--b-list-width)) minmax(0,1fr)}
+  #${overlayId} .b-list{
+    list-style:none;margin:0;padding:var(--b-space-md);max-height:60vh;overflow:auto;
+    border-inline-end:var(--b-unit-border) solid var(--b-line);background:var(--b-subtle)
+  }
+  #${overlayId} .b-list li+li{margin-top:var(--b-space-xs)}
+  #${overlayId} .b-item{width:100%;text-align:start;overflow-wrap:anywhere}
+  #${overlayId} .b-item:hover{background:var(--b-surface)}
+  #${overlayId} .b-code{
+    font:var(--b-font-small)/var(--b-font-line) var(--b-mono);color:var(--b-muted)
+  }
+  #${overlayId} .b-item-title{display:block}
+  #${overlayId} .b-detail{
+    min-width:0;padding:var(--b-article-space);overflow-wrap:anywhere
+  }
+  #${overlayId} .b-title{display:flex;align-items:flex-start;gap:var(--b-space-md)}
+  #${overlayId} .b-title>div{min-width:0}
+  #${overlayId} .b-indicator{
+    flex:none;display:grid;place-items:center;margin-block-start:var(--b-space-xs);
+    width:var(--b-status-icon-width);height:var(--b-status-icon-width);color:var(--b-danger);
+    border:var(--b-unit-border) solid currentColor;border-radius:var(--b-radius-pill);
+    font-weight:var(--b-heading-weight)
+  }
+  #${overlayId} .b-category{
+    display:flex;align-items:baseline;gap:var(--b-space-xs) var(--b-space-sm);flex-wrap:wrap;
+    margin:0 0 var(--b-space-xs);color:var(--b-muted);font-weight:var(--b-label-weight)
+  }
+  #${overlayId} .b-category code{
+    padding-inline:var(--b-space-xs);border-radius:var(--b-radius-control);background:var(--b-subtle)
+  }
+  #${overlayId} h1{
+    margin:0;color:inherit;font:var(--b-heading-weight) var(--b-heading-size)/var(--b-heading-line) var(--b-font);
+    letter-spacing:var(--b-heading-tracking);white-space:pre-wrap
+  }
+  #${overlayId} .b-fix{
+    margin-block-start:var(--b-space-xl);padding:var(--b-space-lg);background:var(--b-subtle);
+    border-inline-start:var(--b-focus-width) solid var(--b-brand);border-radius:var(--b-radius-control)
+  }
+  #${overlayId} .b-fix h2{margin:0;color:inherit;font:inherit;font-weight:var(--b-heading-weight)}
+  #${overlayId} .b-fix p{margin:var(--b-space-xs) 0 0;color:var(--b-muted);white-space:pre-wrap}
+  #${overlayId} .b-technical{
+    margin-block-start:var(--b-space-lg);border-block-end:var(--b-unit-border) solid var(--b-line)
+  }
+  #${overlayId} summary{
+    padding-block:var(--b-space-md);color:var(--b-muted);
+    border-radius:var(--b-radius-control)
+  }
+  #${overlayId} summary:hover{color:var(--b-text)}
+  #${overlayId} dl{
+    display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--b-space-xs) var(--b-space-md);
+    margin:var(--b-space-lg) 0 0;font:var(--b-font-small)/var(--b-font-line) var(--b-mono)
+  }
+  #${overlayId} dt{color:var(--b-muted)}
+  #${overlayId} dd{margin:0}
+  #${overlayId} .b-message{
+    padding:var(--b-space-md);background:var(--b-subtle);color:var(--b-text);
+    border-radius:var(--b-radius-control);font:var(--b-font-small)/var(--b-font-line) var(--b-mono);
+    white-space:pre-wrap;overflow-wrap:anywhere
+  }
+  #${overlayId} .b-actions{
+    display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--b-space-sm);margin-block-start:var(--b-space-lg)
+  }
+  #${overlayId} .b-copy{border-color:var(--b-border)}
+  #${overlayId} .b-editor{color:var(--b-on-action);background:var(--b-action)}
+  #${overlayId} .b-editor:hover{background:var(--b-action-hover)}
+  #${overlayId} .b-status{
+    position:absolute;width:var(--b-unit-border);height:var(--b-unit-border);margin:0;
+    overflow:hidden;clip-path:inset(50%);white-space:nowrap
+  }
+  @media(max-width:${overlayTokens.narrow}){
+    #${overlayId}{padding:var(--b-space-sm)}
+    #${overlayId} .b-head{padding-inline-start:var(--b-space-lg)}
+    #${overlayId} .b-detail{padding:var(--b-space-lg)}
+    #${overlayId} .b-multiple .b-layout{display:block}
+    #${overlayId} .b-list{
+      max-height:var(--b-list-mobile-height);border-inline-end:0;border-block-end:var(--b-unit-border) solid var(--b-line)
+    }
+  }
+  @media(prefers-reduced-motion:reduce){
+    #${overlayId},#${overlayId} *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+  }
+`;
