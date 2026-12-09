@@ -194,12 +194,7 @@ pub struct CheckBoundariesConfig {
     pub additional_rule_exceptions: Vec<RuleException>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RuleSeverity {
-    Error,
-    Warning,
-}
+include!("opt-in-config.generated.rs");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleException {
@@ -1154,15 +1149,6 @@ struct RawCheckBoundariesConfig {
     additional_rule_severity: Option<BTreeMap<String, RuleSeverity>>,
     #[serde(default, deserialize_with = "deserialize_additional_rule_exceptions")]
     additional_rule_exceptions: Option<Vec<RawRuleException>>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RawRuleException {
-    rule: String,
-    source_file: String,
-    import_path: String,
-    reason: String,
 }
 
 fn deserialize_additional_rule_exceptions<'de, D>(
