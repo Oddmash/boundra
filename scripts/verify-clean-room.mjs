@@ -108,10 +108,23 @@ try {
   await writeFile(
     join(project, "src", "index.ts"),
     `import { createBoundraClient } from "boundra";
-import { defineConfig } from "boundra/config";
+import { defineConfig, type BoundraRuleException } from "boundra/config";
 import { getOrderQuery } from "../domains/order/shared/public";
 
-const config = defineConfig({ paths: { domains: "domains" } });
+const exception: BoundraRuleException = {
+  rule: "BR-008",
+  sourceFile: "domains/order/server/service.ts",
+  importPath: "../../../apps/web/main",
+  reason: "migration",
+};
+const config = defineConfig({
+  paths: { domains: "domains" },
+  checkBoundaries: {
+    additionalRules: ["BR-008"],
+    additionalRuleSeverity: { "BR-008": "warning" },
+    additionalRuleExceptions: [exception],
+  },
+});
 void config.paths.domains;
 
 const client = createBoundraClient(async () => ({}));
