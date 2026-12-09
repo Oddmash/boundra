@@ -1,3 +1,7 @@
+import type { BoundraRuleException, BoundraRuleSeverity } from "./opt-in-config.generated.js";
+
+export type { BoundraRuleException } from "./opt-in-config.generated.js";
+
 export type BoundraCapability = string;
 
 export interface BoundraProjectConfig {
@@ -36,20 +40,13 @@ export interface BoundraBoundaryPolicyConfig {
   shared?: BoundraSharedPolicyConfig;
 }
 
-export interface BoundraRuleException {
-  rule: string;
-  sourceFile: string;
-  importPath: string;
-  reason: string;
-}
-
 export interface BoundraCheckBoundariesConfig {
   includeExtensions?: readonly string[];
   ignore?: readonly string[];
   capabilities?: BoundraCapabilityConfig;
   policy?: BoundraBoundaryPolicyConfig;
   additionalRules?: readonly string[];
-  additionalRuleSeverity?: Readonly<Record<string, "error" | "warning">>;
+  additionalRuleSeverity?: Readonly<Record<string, BoundraRuleSeverity>>;
   additionalRuleExceptions?: readonly BoundraRuleException[];
   denyDomainDependencies?: Readonly<Record<string, readonly string[]>>;
 }
