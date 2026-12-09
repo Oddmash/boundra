@@ -6,6 +6,14 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-09
+
+### Fixed
+
+- Show the cause and recovery steps first in the development Error View, with the host or system color scheme.
+- Distinguish CLI launch failures, invalid scan output, and reported boundary violations.
+- Track diagnostics for each open URI in the standalone LSP preview.
+
 ## [0.13.0] - 2026-12-02
 
 ### Added
