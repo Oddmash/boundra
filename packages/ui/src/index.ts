@@ -130,17 +130,16 @@ export function createBoundraErrorView(
         dismiss();
       });
       root.addEventListener("keydown", (event) => {
-        if (event.key !== "Tab" || !root) return;
+        if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || !root) return;
         const controls = [...root.querySelectorAll<HTMLElement>("button:not(:disabled), summary")];
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (event.shiftKey && document.activeElement === first && last) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last && first) {
-          event.preventDefault();
-          first.focus();
-        }
+        const current = controls.findIndex((control) => control === document.activeElement);
+        if (current === -1 || controls.length === 0) return;
+        // Keep every overlay action reachable in WebKit with its default
+        // keyboard navigation settings, which skip some native controls.
+        const direction = event.shiftKey ? -1 : 1;
+        const next = (current + direction + controls.length) % controls.length;
+        event.preventDefault();
+        controls[next]?.focus();
       });
       target.append(root);
       const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
