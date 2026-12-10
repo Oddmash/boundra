@@ -88,6 +88,28 @@ annotations (run from the analyzed repository root). `sarif` emits a SARIF 2.1.0
 document with scan-root-relative locations, rule IDs and invocation status;
 redirect stdout to a report file for external tooling.
 
+
+#### What the scan covers
+
+The following behavior was verified with the published Boundra v0.13.1 CLI on
+macOS arm64. See the [compatibility evidence](https://github.com/Oddmash/boundra/issues/288)
+for the test workspaces and results.
+
+| Source or import | Scan behavior |
+| --- | --- |
+| `.ts`, `.tsx`, `.js`, `.jsx` | The default scan includes these files. |
+| `.svelte` | The default scan includes imports in the script section. |
+| `.mts`, `.cts`, `.mjs`, `.cjs` | Add these extensions to `checkBoundaries.includeExtensions` alongside the defaults you still need. |
+| `.astro`, `.vue` | Outside the default scan. Adding an extension does not enable a parser for that component format. |
+| `import("./module")` | The checker can follow the literal path. |
+| `import(target)` | The checker cannot determine the target from the variable. |
+
+Use [the pilot workflow](user-guide.md) to inventory the project with
+`migrate`, declare the intended `publicApi` paths, and set `--min-domains` to the
+number of domains you expect to analyze. Check the scanned file and domain counts
+after each change. A passing domain threshold can still leave file types or import
+targets outside the scan.
+
 ### 1.3 `graph-domains`
 
 Generate a domain dependency graph from domain manifests.
