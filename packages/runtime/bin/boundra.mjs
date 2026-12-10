@@ -108,8 +108,15 @@ async function resolveNativeCli() {
     if (extraction.error || extraction.status !== 0) {
       throw new Error(`failed to extract ${archiveName}`);
     }
-    const stagedBinary = join(staging, name, executable);
+    const nestedBinary = join(staging, name, executable);
+    // Older Windows releases store their executable at the ZIP root.
+    const stagedBinary = process.platform === "win32" && !(await hasCachedBinary(nestedBinary))
+      ? join(staging, executable)
+      : nestedBinary;
     if (process.platform !== "win32") await chmod(stagedBinary, 0o755);
+    if (!(await hasCachedBinary(stagedBinary))) {
+      throw new Error(`missing ${executable} in ${archiveName}`);
+    }
 
     await mkdir(dirname(binaryPath), { recursive: true });
     // Publish only the complete executable. On Windows, a concurrent winner

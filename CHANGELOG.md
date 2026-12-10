@@ -6,6 +6,17 @@ The format follows Keep a Changelog and versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+
+## [0.13.2] - 2026-12-10
+
+### Fixed
+
+- Restore fresh Windows x64 npm CLI installs when the release ZIP stores the executable at its root.
+
+### Documentation
+
+- Describe scanned file types, import forms, and the limits of the minimum-domain check in all four CLI references.
+
 ## [0.13.1] - 2026-12-09
 
 ### Fixed

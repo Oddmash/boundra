@@ -71,6 +71,26 @@
 - 未分析任何源文件或领域时，文本输出会发出警告。
 - 如果设置了 `--min-domains`，扫描无违规但覆盖领域数少于要求的数量时，命令返回 `COVERAGE-001` 和退出码 2。JSON 使用现有的结构化错误格式，在 context 中包含实际及预期覆盖数量。如果存在违规，违规仍具有优先级且退出码为 1。不使用此选项时，现有行为和输出保持不变。
 
+
+#### 扫描范围
+
+以下行为已在 macOS arm64 上使用正式发布的 Boundra v0.13.1 CLI 验证。
+测试工作区和结果见[兼容性验证记录](https://github.com/Oddmash/boundra/issues/288)。
+
+| 源文件或 import | 扫描行为 |
+| --- | --- |
+| `.ts`、`.tsx`、`.js`、`.jsx` | 默认扫描包含这些文件。 |
+| `.svelte` | 默认扫描包含脚本部分的 import。 |
+| `.mts`、`.cts`、`.mjs`、`.cjs` | 将这些扩展名与仍需使用的默认扩展名一起填入 `checkBoundaries.includeExtensions`。 |
+| `.astro`、`.vue` | 默认扫描不包含这些文件。添加扩展名不会启用对应的组件格式解析器。 |
+| `import("./module")` | 检查器可以追踪字符串字面量路径。 |
+| `import(target)` | 检查器无法根据变量值确定目标。 |
+
+按[试点接入流程](user-guide.md)使用 `migrate` 盘点项目，声明要公开的
+`publicApi` 路径，再通过 `--min-domains` 设置预期分析的领域数。每次修改配置后，
+同时检查已扫描的文件数和已分析的领域数。即使领域数达到要求，仍可能有文件类型
+或 import 目标超出扫描范围。
+
 ### 1.3 `graph-domains`
 
 根据领域 manifest 生成领域依赖图。
