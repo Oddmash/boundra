@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/verify-published-cli.yml"
       - "scripts/verify-published-cli.mjs"
+      - "packages/runtime/bin/boundra.mjs"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
     inputs:
       version:
@@ -45,4 +47,8 @@ jobs:
           fi
           smoke_dir="$(node -e 'console.log(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "boundra-npm-")))')"
           npm install --prefix "$smoke_dir" --registry=https://registry.npmjs.org --no-audit --no-fund --ignore-scripts "boundra@$version"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Exercise the proposed launcher against a real, pinned release archive.
+            node -e 'require("node:fs").copyFileSync("packages/runtime/bin/boundra.mjs", require("node:path").join(process.argv[1], "node_modules", "boundra", "bin", "boundra.mjs"))' "$smoke_dir"
+          fi
           node scripts/verify-published-cli.mjs "$smoke_dir" "$version"
